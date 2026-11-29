@@ -15,7 +15,7 @@ mock.post('/emails', (req, res) => { if (mailDown) return res.status(422).json({
 mock.post('/v1/links', (req, res) => { if (payDown) return res.status(503).json({}); const id = `link_int${RUN}x${++n}`; links[id] = { status: 'unpaid', amount: req.body.data.attributes.amount }; res.json({ data: { id, attributes: { checkout_url: `https://pm.test/${id}`, status: 'unpaid' } } }) })
 mock.get('/v1/links/:id', (req, res) => res.json({ data: { id: req.params.id, attributes: { status: links[req.params.id].status } } }))
 const mockSrv = mock.listen(MOCK)
-const app = spawn('node', ['src/server.js'], { stdio: 'ignore', env: { ...process.env, PORT: String(APP), RESEND_API_KEY: 're_test', RESEND_BASE_URL: `http://127.0.0.1:${MOCK}`, MAIL_FROM: 'Test <t@example.com>', PAYMONGO_SECRET_KEY: 'sk_test_mock', PAYMONGO_WEBHOOK_SECRET: SECRET, PAYMONGO_BASE_URL: `http://127.0.0.1:${MOCK}/v1` } })
+const app = spawn('node', ['src/server.js'], { stdio: 'ignore', env: { ...process.env, PORT: String(APP), RESEND_API_KEY: 're_test', RESEND_BASE_URL: `http://127.0.0.1:${MOCK}`, MAIL_FROM: 'Test <t@example.com>', CONTACT_EMAIL: 'team@example.com', PAYMONGO_SECRET_KEY: 'sk_test_mock', PAYMONGO_WEBHOOK_SECRET: SECRET, PAYMONGO_BASE_URL: `http://127.0.0.1:${MOCK}/v1` } })
 
 const B = `http://localhost:${APP}/api/v1`
 let pass = 0, fail = 0
@@ -120,6 +120,24 @@ try {
     await mongoose.connection.collection('users').updateOne({ email: u.email }, { $set: { passwordResetSentAt: null } })
     r = await client().req('POST', '/auth/forgot-password', { email: u.email })
     check('08.10', 'a suspended account gets the same answer but no email', r.status === 200 && r.data.message === unknown && resetMails().length === before)
+  }
+
+  section('IT-09 Contact form <-> Email')
+  {
+    const send = (b) => client().req('POST', '/contact', b)
+    const msg = { name: 'Ana <b>Cruz</b>', email: 'ana@example.org', topic: 'Payouts', message: 'Hello team,\nI have a question about <script>payouts</script>.' }
+    r = await send(msg)
+    const m = mailTo('team@example.com').at(-1)
+    check('09.1', 'a message is emailed to the team inbox, with the visitor as reply-to', r.status === 200 && [].concat(m?.reply_to).includes('ana@example.org') && m.subject.includes('Payouts'), JSON.stringify(m)?.slice(0, 300))
+    check('09.2', 'visitor text cannot inject HTML into the email', m.html.includes('&lt;script&gt;') && !m.html.includes('<script>') && m.html.includes('Ana &lt;b&gt;Cruz'))
+    check('09.3', "the team's address is never sent back to the browser", !JSON.stringify(r.data).includes('team@example.com'))
+    const before = mailTo('team@example.com').length
+    r = await send({ ...msg, website: 'http://spam.example' })
+    check('09.4', 'bots that fill the hidden field are ignored without sending', r.status === 200 && mailTo('team@example.com').length === before)
+    const bad = await Promise.all([send({ ...msg, email: 'nope' }), send({ ...msg, message: 'short' }), send({ ...msg, name: '' }), send({ ...msg, message: 'x'.repeat(2001) })])
+    check('09.5', 'invalid email, short or long message, and missing name are refused (400)', bad.every((x) => x.status === 400), bad.map((x) => x.status).join())
+    mailDown = true; r = await send(msg); mailDown = false
+    check('09.6', 'email outage: the visitor is told it was not sent (503)', r.status === 503)
   }
 
   section('IT-02 Profile <-> PWD verification <-> Recommendations')

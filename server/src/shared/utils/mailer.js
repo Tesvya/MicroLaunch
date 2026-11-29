@@ -12,7 +12,7 @@ export const escapeHtml = (s = '') =>
         "'": '&#39;'
     }[c]));
 
-export const sendMail = async ({ to, subject, text, html }) => {
+export const sendMail = async ({ to, subject, text, html, replyTo }) => {
     if (!isMailConfigured()) {
         console.error('[Mail] RESEND_API_KEY is missing.');
         return { sent: false };
@@ -26,7 +26,8 @@ export const sendMail = async ({ to, subject, text, html }) => {
             to,
             subject,
             text,
-            html
+            html,
+            ...(replyTo ? { replyTo } : {})
         });
 
         if (error) {

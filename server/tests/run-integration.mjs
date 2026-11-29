@@ -17,7 +17,7 @@ const mongo = await MongoMemoryServer.create()
 const env = {
   ...process.env, DATABASE_URL: mongo.getUri('microlaunch_test'), NODE_ENV: 'development', PORT: String(PORT), E2E_BASE: `http://localhost:${PORT}/api/v1`, JWT_SECRET: 'integration-tests-only-0123456789abcdef',
   SEED_ADMIN_EMAIL: 'admin@microlaunch.local', SEED_ADMIN_PASSWORD: 'Admin12345!', CLIENT_LOCAL: 'http://localhost:5173', CLIENT_PRODUCTION: '', SERVER_URL: '',
-  RENDER_EXTERNAL_URL: '', RAILWAY_PUBLIC_DOMAIN: '', RATE_LIMIT_ENABLED: 'false', RESEND_API_KEY: '', MAIL_FROM: '', SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '',
+  RENDER_EXTERNAL_URL: '', RAILWAY_PUBLIC_DOMAIN: '', RATE_LIMIT_ENABLED: 'false', RESEND_API_KEY: '', CONTACT_EMAIL: '', MAIL_FROM: '', SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '',
   PAYMONGO_SECRET_KEY: '', PAYMONGO_WEBHOOK_SECRET: '', PAYPAL_CLIENT_ID: '', PAYPAL_CLIENT_SECRET: '', PAYPAL_MODE: 'sandbox'
 }
 const wanted = process.argv.slice(2)

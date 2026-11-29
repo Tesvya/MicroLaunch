@@ -44,6 +44,8 @@ try {
   check('CORS: the real site origin is allowed with credentials', res.headers.get('access-control-allow-origin') === SITE && res.headers.get('access-control-allow-credentials') === 'true')
   res = await post('/api/v1/auth/register', { name: 'Prod Reg', email: `prod${Date.now()}@example.com`, password: 'Password123', confirmPassword: 'Password123' }, { 'X-Forwarded-For': '8.8.8.1' })
   const rj = await res.json()
+  const cres = await post('/api/v1/contact', { name: 'Prod', email: 'p@example.com', message: 'Testing the contact form in production mode' }, { 'X-Forwarded-For': '7.7.7.7' })
+  check('contact form refuses (503) when CONTACT_EMAIL is not configured', cres.status === 503)
   check('registering without SMTP never exposes a dev verification link in production', res.status === 201 && !rj.properties?.devVerificationUrl && rj.properties?.emailSent === false)
 
   console.log('\nRate limiting (per client IP, behind a proxy)')

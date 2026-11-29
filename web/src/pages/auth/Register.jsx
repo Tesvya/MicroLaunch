@@ -63,6 +63,7 @@ const Register = () => {
             <Field label="Email" error={errors.email?.message}><Input type="email" placeholder="you@example.com" error={errors.email} {...register('email', { required: 'Email is required' })} /></Field>
             <Field label="Password" error={errors.password?.message} hint="At least 8 characters"><Input type="password" placeholder="********" error={errors.password} {...register('password', { required: 'Password is required', minLength: { value: 8, message: 'Password must be at least 8 characters' } })} /></Field>
             <Field label="Confirm password" error={errors.confirmPassword?.message}><Input type="password" placeholder="********" error={errors.confirmPassword} {...register('confirmPassword', { required: 'Please confirm your password', validate: (v) => v === password || 'Passwords do not match' })} /></Field>
+            <p className="text-xs text-ink-muted">By creating an account, you agree to our <Link to="/terms" target="_blank" className="font-medium text-ink-900 underline">Terms of Service</Link>.</p>
             <Button type="submit" variant="accent" className="w-full" isLoading={isSubmitting}>Create account</Button>
           </form>
           <p className="mt-6 text-center text-sm text-ink-muted">Already have an account? <Link to="/login" className="font-medium text-ink-900 hover:underline">Log in</Link></p>

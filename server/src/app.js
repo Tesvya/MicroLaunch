@@ -21,6 +21,7 @@ import activityLogRoutes from './modules/activitylogs/activitylogs.routes.js'
 import reportRoutes from './modules/reports/reports.routes.js'
 import paymentRoutes from './modules/payments/payments.routes.js'
 import adminRoutes from './modules/admin/admin.routes.js'
+import contactRoutes from './modules/contact/contact.routes.js'
 import favoriteRoutes from './modules/favorites/favorites.routes.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -54,6 +55,8 @@ const limiter = (limit, extra = {}) => rateLimit({
 app.post('/api/v1/auth/login', limiter(Number(process.env.LOGIN_FAIL_LIMIT || 30), { skipSuccessfulRequests: true }))
 app.post(['/api/v1/auth/register', '/api/v1/auth/resend-verification', '/api/v1/auth/verify-email', '/api/v1/auth/forgot-password', '/api/v1/auth/reset-password'], limiter(Number(process.env.AUTH_RATE_LIMIT_MAX || 100)))
 
+app.post('/api/v1/contact', limiter(Number(process.env.CONTACT_RATE_LIMIT_MAX || 5), { message: { message: 'Too many messages. Please wait a few minutes and try again.' } }))
+
 app.get('/api/v1/health', (_req, res) => {
     const dbUp = mongoose.connection.readyState === 1
     res.status(dbUp ? 200 : 503).json({ ok: dbUp, db: dbUp ? 'connected' : 'disconnected', uptimeSeconds: Math.round(process.uptime()) })
@@ -72,6 +75,7 @@ app.use('/api/v1/reports', reportRoutes)
 app.use('/api/v1/payments', paymentRoutes)
 app.use('/api/v1/admin', adminRoutes)
 app.use('/api/v1/favorites', favoriteRoutes)
+app.use('/api/v1/contact', contactRoutes)
 
 // One-service deployment: if the React app has been built (web/dist), serve it from this same server.
 // Same domain => no CORS problems and the login cookie stays first-party.
