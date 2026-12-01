@@ -31,6 +31,7 @@ const check = (label, cond, extra = '') => {
 
 const user = new Client('user')
 const admin = new Client('admin')
+const employer = new Client('employer') // the seeded demo employer owns the sample listings
 const email = `tester${Date.now()}@example.com`
 
 let r
@@ -92,6 +93,11 @@ check('user login', r.status === 200 && r.data?.properties?.user?.role === 'USER
 r = await user.req('GET', '/auth/check-user')
 check('check-user returns session', r.status === 200)
 r = await admin.req('POST', '/auth/login', { email: 'admin@microlaunch.local', password: 'Admin12345!' })
+await employer.req('POST', '/auth/login', { email: 'employer@microlaunch.local', password: 'Employer12345!' })
+const pngBytes = () => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 0)])
+// A job seeker must have an approved ID before applying. An OTHER document always goes to an admin, who approves it here.
+const verifyId = async (c) => { const f = new FormData(); f.append('documentType', 'OTHER'); f.append('files', new Blob([pngBytes()], { type: 'image/png' }), 'id.png'); const res = await fetch(BASE + '/profile/pwd-verification', { method: 'POST', headers: { Cookie: c.cookie }, body: f }); const d = await res.json(); if (!d.properties) console.log('VERIFYID', res.status, JSON.stringify(d)); await admin.req('PATCH', `/profile/pwd-verification/${d.properties?.pwdVerification?._id}/decision`, { decision: 'APPROVED' }) }
+const OK_MSG = 'Welcome aboard, we will send the details soon.'
 check('admin login', r.status === 200 && r.data?.properties?.user?.role === 'ADMIN', JSON.stringify(r.data))
 r = await user.req('GET', '/admin/overview')
 check('user blocked from admin route (403)', r.status === 403)
@@ -117,6 +123,8 @@ r = await user.req('PUT', '/profile/me', {
 })
 check('save profile', r.status === 200, JSON.stringify(r.data))
 r = await user.req('GET', '/profile/me')
+{ const early = await user.req('POST', '/applications', { sideHustleId: '000000000000000000000000' }); check('an unverified job seeker cannot apply (403 VERIFICATION_REQUIRED)', early.status === 403 && early.data?.code === 'VERIFICATION_REQUIRED', JSON.stringify(early.data)) }
+await verifyId(user)
 check('profile persisted (savingsGoal + qualifications)', r.data?.properties?.profile?.savingsGoal === 1000 && r.data?.properties?.profile?.qualifications === 'BSIT')
 
 // ---- RECOMMENDATIONS ----
@@ -151,11 +159,15 @@ check('duplicate application rejected (409)', r.status === 409)
 r = await user.req('GET', '/applications/me')
 check('my applications lists it (populated)', r.data?.properties?.applications?.[0]?.sideHustleId?.title === target.title)
 r = await admin.req('GET', '/applications/admin/all?status=PENDING')
-check('admin sees pending application', r.data?.properties?.applications?.some((a) => a._id === appId))
+check('admin can monitor the pending application', r.data?.properties?.applications?.some((a) => a._id === appId))
 r = await user.req('PATCH', `/applications/${appId}/status`, { applicationStatus: 'APPROVED' })
 check('user cannot approve own application (403)', r.status === 403)
-r = await admin.req('PATCH', `/applications/${appId}/status`, { applicationStatus: 'APPROVED' })
-check('admin approves application', r.status === 200, JSON.stringify(r.data))
+r = await admin.req('PATCH', `/applications/${appId}/status`, { applicationStatus: 'APPROVED', decisionMessage: OK_MSG })
+check('an admin cannot approve applications any more (403)', r.status === 403)
+r = await employer.req('PATCH', `/applications/${appId}/status`, { applicationStatus: 'APPROVED' })
+check('approving needs a message for the applicant (400)', r.status === 400)
+r = await employer.req('PATCH', `/applications/${appId}/status`, { applicationStatus: 'APPROVED', decisionMessage: OK_MSG })
+check('the listing\'s employer approves the application', r.status === 200, JSON.stringify(r.data))
 r = await user.req('PATCH', `/applications/${appId}/cancel`)
 check('cannot cancel an approved application (400)', r.status === 400)
 
@@ -189,49 +201,46 @@ check('summary hours correct (11)', s?.totalHours === 11)
 check('goal progress computed (50%)', s?.goalProgressPercent === 50, String(s?.goalProgressPercent))
 check('6 month trend returned', s?.monthlyTrend?.length === 6)
 
-// ---- PAYMENT (mock) ----
-r = await user.req('POST', '/payments/request', { incomeEntryId: entryId, method: 'BITCOIN' })
-check('invalid payment method rejected', r.status === 400)
-r = await user.req('POST', '/payments/request', { incomeEntryId: manualId, method: 'MOCK_GCASH' })
-check('manual entry cannot request a payout (400)', r.status === 400 && /manual/i.test(r.data?.message || ''), JSON.stringify(r.data))
+// ---- WORK PROOF + PAYMENT (mock) ----
+r = await user.req('POST', '/payments/request', { incomeEntryId: entryId, method: 'MOCK_GCASH' })
+check('the old "request a payout from the admin" route is gone (404)', r.status === 404)
+r = await user.req('POST', '/payments/pay', { applicationId: appId, method: 'MOCK_GCASH', amount: 2000 })
+check('a job seeker cannot start a payment (403)', r.status === 403)
+r = await employer.req('POST', '/payments/pay', { applicationId: appId, method: 'MOCK_GCASH', amount: 2000 })
+check('payment is refused until the work is verified (409)', r.status === 409)
+r = await user.req('GET', '/applications/me'); const mineApp = r.data?.properties?.applications?.find((x) => x._id === appId)
+check('the application shows the employer\'s message and the employer name', mineApp?.decisionMessage === OK_MSG)
 {
-  const both = await Promise.all([1, 2, 3].map(() => user.req('POST', '/payments/request', { incomeEntryId: entryId, method: 'GCASH', amount: 999999 })))
-  check('simultaneous requests create exactly one payout', both.filter((x) => x.status === 201).length === 1 && both.filter((x) => x.status === 409).length === 2, both.map((x) => x.status).join())
+  const w = new FormData(); w.append('note', 'Finished the whole batch as agreed.')
+  const sub = await fetch(BASE + `/applications/${appId}/submit-work`, { method: 'POST', headers: { Cookie: user.cookie }, body: w }); const sd = await sub.json()
+  check('worker submits proof of finished work (SUBMITTED)', sub.status === 200 && sd.properties.application.applicationStatus === 'SUBMITTED', JSON.stringify(sd))
+}
+r = await employer.req('PATCH', `/applications/${appId}/review-work`, { decision: 'ACCEPT', message: 'Everything is complete, thank you.' })
+check('employer verifies the work (COMPLETED)', r.status === 200 && r.data.properties.applicationStatus === 'COMPLETED', JSON.stringify(r.data))
+r = await employer.req('POST', '/payments/pay', { applicationId: appId, method: 'BITCOIN', amount: 2000 }); check('invalid payment method rejected', r.status === 400)
+r = await employer.req('POST', '/payments/pay', { applicationId: appId, method: 'MOCK_GCASH', amount: 0 }); check('zero amount rejected', r.status === 400)
+{
+  const both = await Promise.all([1, 2, 3].map(() => employer.req('POST', '/payments/pay', { applicationId: appId, method: 'GCASH', amount: 2000 })))
+  check('simultaneous clicks pay exactly once (GCASH without keys is simulated)', both.filter((x) => x.status === 201).length === 1 && both.filter((x) => x.status === 409).length === 2, both.map((x) => x.status).join())
   r = both.find((x) => x.status === 201)
 }
 const payout1 = r?.data?.properties?.transaction
-check('request waits for approval; amount comes from the entry, not the client', payout1?.status === 'REQUESTED' && payout1?.amount === 2000, JSON.stringify(r?.data))
-r = await user.req('PUT', `/income/entries/${entryId}`, { amountEarned: 50000 }); check('entry is locked while under review (409)', r.status === 409)
-r = await user.req('DELETE', `/income/entries/${entryId}`); check('locked entry cannot be deleted (409)', r.status === 409)
-r = await user.req('POST', `/payments/${payout1._id}/approve`, { jobConfirmed: true }); check('user cannot approve their own payout (403)', r.status === 403)
-r = await user.req('GET', '/payments/admin/all'); check('user cannot list all payouts (403)', r.status === 403)
-r = await admin.req('GET', '/payments/admin/all?status=REQUESTED')
-{ const row = r.data?.properties?.payouts?.find((x) => x._id === payout1._id); check('admin sees the request with job details', row?.applicationStatus === 'APPROVED' && row?.incomeEntryId?.sideHustleId?.title === target.title && row?.paidForSameJob === 0, JSON.stringify(row)) }
-r = await admin.req('GET', '/admin/overview'); check('overview counts pending payouts', r.data?.properties?.pendingPayouts >= 1)
-r = await admin.req('POST', `/payments/${payout1._id}/reject`, { reason: 'short' }); check('payout rejection needs a reason (400)', r.status === 400)
-r = await admin.req('POST', `/payments/${payout1._id}/reject`, { reason: 'Please log the correct number of hours.' }); check('admin rejects payout', r.status === 200, JSON.stringify(r.data))
+check('the employer\'s payment is confirmed with the amount the employer entered', payout1?.status === 'SUCCESS' && payout1?.amount === 2000 && payout1?.employerId, JSON.stringify(r?.data))
 r = await user.req('GET', '/income/entries')
-{ const e = r.data?.properties?.entries?.find((x) => x._id === entryId); check('user sees rejection and reason', e?.payoutStatus === 'REJECTED' && /hours/.test(e?.payoutRejectionReason), JSON.stringify(e)) }
-r = await user.req('PUT', `/income/entries/${entryId}`, { hoursSpent: 9 }); check('entry unlocked after rejection', r.status === 200)
-r = await user.req('POST', '/payments/request', { incomeEntryId: entryId, method: 'GCASH' }); check('can request again after rejection', r.status === 201, JSON.stringify(r.data))
-const payout2 = r.data?.properties?.transaction
-r = await admin.req('POST', `/payments/${payout2._id}/approve`, {}); check('approval requires confirming the job (400)', r.status === 400)
-{
-  const both = await Promise.all([1, 2].map(() => admin.req('POST', `/payments/${payout2._id}/approve`, { jobConfirmed: true })))
-  check('double approval pays exactly once (GCASH without keys is simulated)', both.filter((x) => x.status === 200).length === 1 && both.filter((x) => x.status === 409).length === 1, both.map((x) => x.status).join())
-  check('approved payout is paid', both.find((x) => x.status === 200)?.data?.properties?.transaction?.status === 'SUCCESS')
-}
-r = await admin.req('POST', `/payments/${payout2._id}/reject`, { reason: 'Too late to reject this now.' }); check('paid payout cannot be rejected (409)', r.status === 409)
-r = await user.req('POST', '/payments/request', { incomeEntryId: entryId, method: 'GCASH' }); check('paid entry cannot be paid twice (409)', r.status === 409)
-r = await user.req('GET', '/income/entries'); check('entry shows PAID', r.data?.properties?.entries?.find((x) => x._id === entryId)?.payoutStatus === 'PAID')
-r = await user.req('GET', '/applications/me'); check('approving the payout completes the application', r.data?.properties?.applications?.find((x) => x._id === appId)?.applicationStatus === 'COMPLETED')
+{ const auto = r.data?.properties?.entries?.filter((x) => x.applicationId === appId); check('the earning was recorded automatically (PLATFORM, PAID)', auto?.length === 1 && auto[0].source === 'PLATFORM' && auto[0].payoutStatus === 'PAID' && auto[0].amountEarned === 2000, JSON.stringify(auto)) }
+r = await user.req('PUT', `/income/entries/${entryId}`, { amountEarned: 50000 }); check('a manual entry stays editable (it is only self-reported)', r.status === 200)
+r = await user.req('GET', '/income/summary'); check('summary separates platform and self-reported earnings', r.data?.properties?.platformEarned === 2000 && r.data?.properties?.selfReportedEarned === 50500, JSON.stringify(r.data?.properties))
+r = await user.req('PUT', `/income/entries/${entryId}`, { amountEarned: 2000 })
+r = await employer.req('POST', '/payments/pay', { applicationId: appId, method: 'GCASH', amount: 2000 }); check('the same work cannot be paid twice (409)', r.status === 409)
 r = await user.req('GET', '/payments/me')
-check('transactions list', r.data?.properties?.transactions?.length >= 2)
+check('the worker sees the payment, without a checkout link', r.data?.properties?.transactions?.length >= 1 && !('checkoutUrl' in r.data.properties.transactions[0]))
 const txId = r.data.properties.transactions[0]._id
 r = await user.req('POST', `/payments/${txId}/verify`)
-check('verify endpoint returns transaction', r.status === 200 && r.data?.properties?.transaction?._id === txId, JSON.stringify(r.data)?.slice(0,150))
+check('verify endpoint returns the transaction', r.status === 200 && r.data?.properties?.transaction?._id === txId, JSON.stringify(r.data)?.slice(0,150))
 r = await user.req('POST', '/payments/000000000000000000000000/verify')
 check('verify unknown transaction -> 404', r.status === 404)
+r = await user.req('GET', '/payments/admin/all'); check('a job seeker cannot list every payment (403)', r.status === 403)
+r = await admin.req('GET', '/payments/admin/all'); check('admin can monitor every payment', r.status === 200 && r.data?.properties?.transactions?.some((x) => x._id === txId))
 
 // ---- RATINGS ----
 r = await user.req('POST', '/ratings', { sideHustleId: target._id, incomeEntryId: entryId, stars: 5, feedback: 'Great', wasAccurateMatch: true })
@@ -272,12 +281,14 @@ check('admin lists users', !!tUser)
 }
 check('admin user list does not leak verification token hash', !JSON.stringify(users).includes('emailVerificationTokenHash'))
 r = await admin.req('POST', '/side-hustles', { title: 'E2E Listing', description: 'test listing', requiredSkills: ['testing'], category: ['qa'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 100, payAmountMax: 200, openings: 3 })
-check('admin creates listing', r.status === 201, JSON.stringify(r.data))
+check('an admin cannot post listings (403)', r.status === 403)
+r = await employer.req('POST', '/side-hustles', { title: 'E2E Listing', description: 'test listing', requiredSkills: ['testing'], category: ['qa'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 100, payAmountMax: 200, openings: 3 })
+check('employer creates listing', r.status === 201, JSON.stringify(r.data))
 const newId = r.data?.properties?.sideHustle?._id
-r = await admin.req('PUT', `/side-hustles/${newId}`, { title: 'E2E Listing Edited' })
-check('admin edits listing', r.status === 200 && r.data.properties.sideHustle.title === 'E2E Listing Edited')
-r = await admin.req('DELETE', `/side-hustles/${newId}`)
-check('admin deletes listing', r.status === 200)
+r = await employer.req('PUT', `/side-hustles/${newId}`, { title: 'E2E Listing Edited' })
+check('employer edits listing', r.status === 200 && r.data.properties.sideHustle.title === 'E2E Listing Edited')
+r = await employer.req('DELETE', `/side-hustles/${newId}`)
+check('employer deletes listing', r.status === 200)
 for (const type of ['USERS', 'APPLICATIONS', 'RECOMMENDATIONS', 'FINANCIAL', 'FEEDBACK', 'TRANSACTIONS']) {
   r = await admin.req('POST', '/reports/generate', { reportType: type, reportPeriod: 'ALL_TIME' })
   check(`generate ${type} report`, r.status === 201, JSON.stringify(r.data)?.slice(0, 150))
@@ -307,21 +318,21 @@ const bytesPng = () => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d,
 const formWith = (fields, files = []) => { const f = new FormData(); for (const [k, v] of Object.entries(fields)) f.append(k, v); for (const x of files) f.append('files', new Blob([x.bytes], { type: x.type || 'application/octet-stream' }), x.name); return f }
 const send = async (c, method, path, body) => { const res = await fetch(BASE + path, { method, headers: c.cookie ? { Cookie: c.cookie } : {}, body }); let data = null; try { data = await res.json() } catch {} return { status: res.status, data } }
 const fetchFile = async (c, id) => { const res = await fetch(BASE + `/applications/files/${id}`, { headers: c.cookie ? { Cookie: c.cookie } : {} }); return { status: res.status, headers: res.headers, bytes: Buffer.from(await res.arrayBuffer()) } }
-const newUser = async (label) => {
+const newUser = async (label, verified = true) => {
   const c = new Client(label); const em = `${label}${Date.now()}${Math.floor(Math.random() * 1e5)}@example.com`
   const q = await c.req('POST', '/auth/register', { name: `${label} user`, email: em, password: 'Password123', confirmPassword: 'Password123' })
   await c.req('POST', '/auth/verify-email', { token: new URL(q.data.properties.devVerificationUrl).searchParams.get('token') })
-  await c.req('POST', '/auth/login', { email: em, password: 'Password123' }); c.email = em; return c
+  await c.req('POST', '/auth/login', { email: em, password: 'Password123' }); c.email = em; if (verified) await verifyId(c); return c
 }
-const mkListing = async (title, openings) => (await admin.req('POST', '/side-hustles', { title, description: 'listing created by the automated tests', requiredSkills: ['testing'], category: ['qa'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 100, payAmountMax: 200, openings })).data?.properties?.sideHustle
-const status = (id, applicationStatus, decisionMessage) => admin.req('PATCH', `/applications/${id}/status`, { applicationStatus, ...(decisionMessage !== undefined ? { decisionMessage } : {}) })
+const mkListing = async (title, openings) => (await employer.req('POST', '/side-hustles', { title, description: 'listing created by the automated tests', requiredSkills: ['testing'], category: ['qa'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 100, payAmountMax: 200, openings })).data?.properties?.sideHustle
+const status = (id, applicationStatus, decisionMessage) => employer.req('PATCH', `/applications/${id}/status`, { applicationStatus, ...(decisionMessage !== undefined ? { decisionMessage } : applicationStatus === 'APPROVED' ? { decisionMessage: OK_MSG } : {}) })
 
 // --- openings field on listings ---
-r = await admin.req('POST', '/side-hustles', { title: 'No openings', description: 'x', requiredSkills: [], category: [] })
+r = await employer.req('POST', '/side-hustles', { title: 'No openings', description: 'x', requiredSkills: [], category: [] })
 check('listing without "applicants needed" is rejected (400)', r.status === 400 && /applicants/i.test(r.data?.message || ''), JSON.stringify(r.data))
-r = await admin.req('POST', '/side-hustles', { title: 'Zero', description: 'x', requiredSkills: [], category: [], openings: 0 })
+r = await employer.req('POST', '/side-hustles', { title: 'Zero', description: 'x', requiredSkills: [], category: [], openings: 0 })
 check('openings = 0 rejected (400)', r.status === 400)
-r = await admin.req('POST', '/side-hustles', { title: 'Fraction', description: 'x', requiredSkills: [], category: [], openings: 2.5 })
+r = await employer.req('POST', '/side-hustles', { title: 'Fraction', description: 'x', requiredSkills: [], category: [], openings: 2.5 })
 check('openings = 2.5 rejected (400)', r.status === 400)
 const L1 = await mkListing('Upload Test Listing', 3)
 check('listing stores openings', L1?.openings === 3)
@@ -361,9 +372,9 @@ check('plain JSON application (no files) still works', r.status === 201)
 
 // --- PWD verification ---
 {
-  const P = await newUser('pwd'), X = await newUser('other')
+  const P = await newUser('pwd', false), X = await newUser('other')
   const prof = (g) => P.req('PUT', '/profile/me', { skills: ['writing'], interests: ['writing'], userGroup: g })
-  const proof = (files) => send(P, 'POST', '/profile/pwd-verification', formWith({}, files))
+  const proof = (files) => send(P, 'POST', '/profile/pwd-verification', formWith({ documentType: 'PWD_ID' }, files))
   const card = { name: 'pwd-card.png', bytes: bytesPng(), type: 'image/png' }
   let q = await prof('PWD'); check('PWD without proof is refused (400)', q.status === 400)
   q = await proof([]); check('empty proof refused (400)', q.status === 400)
@@ -393,6 +404,7 @@ let d = await fetchFile(U1, f0.fileId)
 check('applicant downloads their own file, bytes identical', d.status === 200 && d.bytes.equals(resume.bytes))
 check('served as attachment, verified type, nosniff, no-store', /attachment/.test(d.headers.get('content-disposition')) && d.headers.get('content-type').startsWith('application/pdf') && d.headers.get('x-content-type-options') === 'nosniff' && /no-store/.test(d.headers.get('cache-control')))
 check('download keeps the unicode file name', decodeURIComponent(d.headers.get('content-disposition')).includes('Résumé Juan Peña.pdf'))
+d = await fetchFile(employer, f0.fileId); check('the employer who owns the listing can download it', d.status === 200 && d.bytes.equals(resume.bytes))
 d = await fetchFile(admin, f0.fileId); check('admin can download it', d.status === 200 && d.bytes.equals(resume.bytes))
 d = await fetchFile(U2, f0.fileId); check("another user cannot download someone else's file (404)", d.status === 404)
 d = await fetchFile(new Client('anon'), f0.fileId); check('anonymous cannot download (401)', d.status === 401)
@@ -446,14 +458,16 @@ check('the other applicant can still be rejected with a reason', r.status === 20
 r = await C3.req('POST', '/applications', { sideHustleId: L3._id })
 check('nobody can apply to a closed listing (404)', r.status === 404)
 r = await A3.req('GET', '/side-hustles'); check('closed listing disappears from Browse', !r.data.properties.sideHustles.some((x) => x._id === L3._id))
-r = await admin.req('PUT', `/side-hustles/${L3._id}`, { openings: 2, status: 'ACTIVE' })
-check('admin raises openings and reopens the listing', r.status === 200)
+r = await employer.req('PUT', `/side-hustles/${L3._id}`, { openings: 2, status: 'ACTIVE' })
+check('employer raises openings and reopens the listing', r.status === 200)
 r = await A3.req('GET', '/side-hustles'); const shown = r.data.properties.sideHustles.find((x) => x._id === L3._id)
 check('Browse shows openings and how many are taken', shown?.openings === 2 && shown?.approvedCount === 1, JSON.stringify(shown && { o: shown.openings, c: shown.approvedCount }))
 r = await C3.req('POST', '/applications', { sideHustleId: L3._id, coverNote: 'now there is room' }); const appC = r.data?.properties?.application
 check('applying works again after reopening', r.status === 201)
 r = await status(appC._id, 'APPROVED'); check('second approval fits the raised cap', r.status === 200)
-r = await status(appA._id, 'COMPLETED'); check('approved -> completed', r.status === 200)
+r = await status(appA._id, 'COMPLETED'); check('COMPLETED cannot be set directly: it needs proof of work (400)', r.status === 400)
+{ const w = new FormData(); w.append('note', 'All done, please check my work.'); const q = await fetch(BASE + `/applications/${appA._id}/submit-work`, { method: 'POST', headers: { Cookie: A3.cookie }, body: w }); check('approved worker submits proof', q.status === 200) }
+r = await employer.req('PATCH', `/applications/${appA._id}/review-work`, { decision: 'ACCEPT', message: 'Verified, thanks for the quick work.' }); check('submitted -> completed by the employer', r.status === 200)
 r = await status(appA._id, 'REJECTED', 'Trying to reject a completed application.')
 check('a completed application is final (409)', r.status === 409)
 

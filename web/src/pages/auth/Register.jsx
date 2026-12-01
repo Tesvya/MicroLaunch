@@ -12,7 +12,8 @@ const Register = () => {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [serverError, setServerError] = useState('')
   const [registered, setRegistered] = useState(null)
-  const { register, handleSubmit, watch, formState: { errors } } = useForm()
+  const { register, handleSubmit, watch, formState: { errors } } = useForm({ defaultValues: { accountType: 'USER' } })
+  const accountType = watch('accountType')
   const password = watch('password')
 
   const onSubmit = async (data) => {
@@ -56,9 +57,17 @@ const Register = () => {
         <Brand />
         <div className="rounded-2xl border border-ink-faint/15 bg-surface p-8 shadow-sm">
           <h1 className="mb-1 text-xl font-semibold text-ink-900">Create your account</h1>
-          <p className="mb-6 text-sm text-ink-muted">Start finding side-hustles that fit your life.</p>
+          <p className="mb-6 text-sm text-ink-muted">{accountType === 'EMPLOYER' ? 'Post side-hustles, review applicants and pay workers.' : 'Start finding side-hustles that fit your life.'}</p>
           {serverError ? <div className="mb-4 rounded-xl bg-danger-100 px-3.5 py-2.5 text-sm text-danger-600">{serverError}</div> : null}
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <fieldset className="grid grid-cols-2 gap-2">
+              <legend className="mb-1.5 text-sm font-medium text-ink-900">I want to</legend>
+              {[['USER', 'Find side-hustles'], ['EMPLOYER', 'Hire for side-hustles']].map(([value, label]) => (
+                <label key={value} className={`cursor-pointer rounded-xl border px-3 py-2.5 text-center text-sm font-medium transition-colors ${accountType === value ? 'border-ink-900 bg-ink-900 text-white' : 'border-ink-faint/40 text-ink-900 hover:border-ink-900/50'}`}>
+                  <input type="radio" value={value} className="sr-only" {...register('accountType')} />{label}
+                </label>
+              ))}
+            </fieldset>
             <Field label="Full name" error={errors.name?.message}><Input placeholder="Juan Dela Cruz" error={errors.name} {...register('name', { required: 'Name is required' })} /></Field>
             <Field label="Email" error={errors.email?.message}><Input type="email" placeholder="you@example.com" error={errors.email} {...register('email', { required: 'Email is required' })} /></Field>
             <Field label="Password" error={errors.password?.message} hint="At least 8 characters"><Input type="password" placeholder="********" error={errors.password} {...register('password', { required: 'Password is required', minLength: { value: 8, message: 'Password must be at least 8 characters' } })} /></Field>

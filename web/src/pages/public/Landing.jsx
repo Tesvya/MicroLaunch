@@ -8,12 +8,12 @@ const FEATURES = [
   { icon: LuSparkles, title: 'Matches that explain themselves', body: 'Every recommendation shows a match score and why it fits: your skills, interests, schedule, and experience.' },
   { icon: LuSend, title: 'Apply in one place', body: 'Send a message and your resume or certificates, then follow each application from pending to approved.' },
   { icon: LuWallet, title: 'Track every peso', body: 'Log hours and earnings, see your monthly trend, and watch your progress toward your income goal.' },
-  { icon: LuShieldCheck, title: 'Reviewed by real people', body: 'Admins review applications, payouts, and PWD verification, so decisions are checked before they count.' }
+  { icon: LuShieldCheck, title: 'Reviewed by real people', body: 'Employers are verified, IDs are checked automatically, and admins step in on reports, so listings and decisions can be trusted.' }
 ]
 const STEPS = [
   { icon: LuUserRound, title: 'Build your profile', body: 'Tell us your skills, interests, and when you are free. It takes a few minutes.' },
   { icon: LuSparkles, title: 'Get matched', body: 'See side-hustles ranked for you, with a clear breakdown of each match.' },
-  { icon: LuChartColumn, title: 'Apply and grow', body: 'Apply, get approved, log your work, and request payouts once a job is done.' }
+  { icon: LuChartColumn, title: 'Apply and grow', body: 'Apply, get approved, submit proof of your work, and get paid by the employer. Your earnings are recorded automatically.' }
 ]
 const GROUPS = [
   { icon: LuGraduationCap, label: 'Students' },
@@ -74,7 +74,7 @@ const Landing = () => {
             <a href="#how-it-works"><Button variant="ghost" size="lg" className="w-full border border-ink-faint/30 sm:w-auto">See how it works</Button></a>
           </div>
           <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-muted">
-            {['Free to use', 'Clear match scores', 'Admin-reviewed'].map((t) => <li key={t} className="flex items-center gap-1.5"><LuCircleCheck className="h-4 w-4 text-success-600" /> {t}</li>)}
+            {['Free to use', 'Clear match scores', 'Verified employers'].map((t) => <li key={t} className="flex items-center gap-1.5"><LuCircleCheck className="h-4 w-4 text-success-600" /> {t}</li>)}
           </ul>
         </div>
         <HeroPreview />

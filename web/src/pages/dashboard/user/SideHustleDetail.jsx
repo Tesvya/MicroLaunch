@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { LuArrowLeft, LuMapPin, LuClock, LuWallet, LuStar, LuSend, LuPaperclip, LuX } from 'react-icons/lu'
+import { getMyProfile } from '../../../services/user/profile.service'
 import { getSideHustleById } from '../../../services/user/sidehustles.service'
 import { getSideHustleRatingsSummary } from '../../../services/user/ratings.service'
 import { useApplicationsStore } from '../../../store/user/applications.store'
@@ -19,9 +20,10 @@ const formatPay = (s) => { const sfx = s.payType === 'HOURLY' ? '/hr' : ''; retu
 
 const STATUS_BANNER = {
   PENDING: { tone: 'border-amber-500/30 bg-amber-100/40 text-ink-900', text: 'Your application is pending review.' },
-  APPROVED: { tone: 'border-success-600/30 bg-success-100/50 text-success-600', text: 'Your application was approved!' },
+  APPROVED: { tone: 'border-success-600/30 bg-success-100/50 text-success-600', text: 'Your application was approved! Do the work, then submit proof of it.' },
+  SUBMITTED: { tone: 'border-amber-500/30 bg-amber-100/40 text-ink-900', text: 'Your proof of work is waiting for the employer to verify.' },
   REJECTED: { tone: 'border-danger-600/30 bg-danger-100/50 text-danger-600', text: 'Your application was not approved.' },
-  COMPLETED: { tone: 'border-ink-faint/30 bg-ink-900/5 text-ink-900', text: 'This application is completed.' }
+  COMPLETED: { tone: 'border-success-600/30 bg-success-100/50 text-success-600', text: 'Your work was verified.' }
 }
 
 const SideHustleDetail = () => {
@@ -36,12 +38,13 @@ const SideHustleDetail = () => {
   const [files, setFiles] = useState([])
   const [fileError, setFileError] = useState('')
   const [showApplyForm, setShowApplyForm] = useState(false)
+  const [idStatus, setIdStatus] = useState(undefined) // the job seeker's ID verification: APPROVED / PENDING / REJECTED / null
   const { apply, applications, fetchMyApplications } = useApplicationsStore()
 
   useEffect(() => {
     setIsLoading(true)
-    Promise.all([getSideHustleById(id), getSideHustleRatingsSummary(id), fetchMyApplications()])
-      .then(([detailRes, ratingsRes]) => { setSideHustle(detailRes.data?.properties?.sideHustle); setRatingsSummary(ratingsRes.data?.properties) })
+    Promise.all([getSideHustleById(id), getSideHustleRatingsSummary(id), fetchMyApplications(), getMyProfile().catch(() => null)])
+      .then(([detailRes, ratingsRes, , profileRes]) => { setSideHustle(detailRes.data?.properties?.sideHustle); setRatingsSummary(ratingsRes.data?.properties); setIdStatus(profileRes?.data?.properties?.pwdVerification?.status || null) })
       .catch(() => toast.error('Could not load this listing'))
       .finally(() => setIsLoading(false))
   }, [id])
@@ -100,6 +103,7 @@ const SideHustleDetail = () => {
             {ratingsSummary?.totalRatings > 0 ? <Badge tone="success"><LuStar className="mr-1 inline h-3 w-3" />{ratingsSummary.averageStars} ({ratingsSummary.totalRatings})</Badge> : null}
           </div>
           <h1 className="text-2xl font-semibold text-ink-900">{sideHustle.title}</h1>
+          {sideHustle.employerId?.name ? <p className="mt-1 text-sm text-ink-muted">Posted by {sideHustle.employerId.name} <Badge tone="success">Verified employer</Badge></p> : null}
         </div>
         <FavoriteButton sideHustleId={sideHustle._id} className="shrink-0" />
       </div>
@@ -126,11 +130,18 @@ const SideHustleDetail = () => {
         <div className="rounded-xl border border-ink-faint/30 bg-ink-900/5 px-4 py-3 text-sm text-ink-muted">This side-hustle is no longer accepting applications.</div>
       ) : null}
 
-      {canApply && isOpen ? (
+      {canApply && isOpen && idStatus !== undefined && idStatus !== 'APPROVED' ? (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-100/40 px-4 py-3 text-sm text-ink-900">
+          {idStatus === 'PENDING' ? 'Your ID is waiting for an administrator to check it. You can apply as soon as it is approved.' : 'Before you can apply, verify your account with a valid ID (PWD, Senior Citizen, School or other supporting document).'}{' '}
+          <Link to="/app/profile" className="font-medium underline">Go to My Profile</Link>
+        </div>
+      ) : null}
+
+      {canApply && isOpen && idStatus === 'APPROVED' ? (
         showApplyForm ? (
           <Card>
             <h2 className="mb-1 text-sm font-semibold text-ink-900">Apply for this opportunity</h2>
-            <p className="mb-4 text-xs text-ink-muted">Your message and any files you attach are sent to the admin who reviews applications.</p>
+            <p className="mb-4 text-xs text-ink-muted">Your message and any files you attach are sent to the employer who reviews applications.</p>
             <form onSubmit={handleApply} className="space-y-4">
               <Field label="Message (optional)" hint="Tell them why you're a good fit.">
                 <Textarea rows={4} maxLength={1000} placeholder="e.g. I have 2 years of experience in content writing and I'm available on weekends..." value={coverNote} onChange={(e) => setCoverNote(e.target.value)} />

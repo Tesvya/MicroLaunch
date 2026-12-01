@@ -10,7 +10,10 @@ export const getMyRecommendations = async (req, res) => {
         const profile = await UserProfile.findOne({ userId: req.user._id }).lean()
         if (!profile) return res.status(400).json({ message: 'Complete your profile first to get recommendations' })
         // An unverified PWD claim must not influence matching
-        if (profile.userGroup === 'PWD' && !(await PwdVerification.exists({ userId: req.user._id, status: 'APPROVED' }))) profile.userGroup = 'OTHER'
+        {
+            const NEEDS = { PWD: 'PWD_ID', SENIOR_CITIZEN: 'SENIOR_ID', STUDENT: 'SCHOOL_ID' } // each protected group needs the matching approved ID
+            if (NEEDS[profile.userGroup] && !(await PwdVerification.exists({ userId: req.user._id, status: 'APPROVED', documentType: NEEDS[profile.userGroup] }))) profile.userGroup = 'OTHER'
+        }
         const listings = await withFilledCounts(await SideHustle.find({ status: 'ACTIVE' }).lean())
         const ranked = rankSideHustlesHybrid(profile, listings, Number(req.query.minScore)||0)
         const top = ranked.slice(0, Number(req.query.limit)||20)

@@ -57,11 +57,12 @@ const issueVerification = async (user) => {
 
 export const register = async (req, res) => {
     try {
-        const { name, email, password } = req.validatedData.body
+        const { name, email, password, accountType } = req.validatedData.body
         if (await User.findOne({ email })) return res.status(409).json({ message: 'Email is already registered' })
-        const role = await Role.findOne({ name: 'USER' })
-        if (!role) return res.status(500).json({ message: 'USER role not configured. Run seed:admin first.' })
-        const user = await new User({ name, email, password: await bcrypt.hash(password, await bcrypt.genSalt(10)), roleId: role._id, isEmailVerified: false }).save()
+        const roleName = accountType === 'EMPLOYER' ? 'EMPLOYER' : 'USER' // administrators are never self-registered
+        const role = await Role.findOne({ name: roleName })
+        if (!role) return res.status(500).json({ message: `${roleName} role not configured. Run seed:admin first.` })
+        const user = await new User({ name, email, password: await bcrypt.hash(password, await bcrypt.genSalt(10)), roleId: role._id, isEmailVerified: false, hasCompletedProfile: roleName === 'EMPLOYER' }).save()
         const { sent, devVerificationUrl } = await issueVerification(user)
         return res.status(201).json({
             message: sent ? 'Account created. Check your email to verify your address.' : 'Account created, but we could not send the verification email. Use "Resend" on the next screen.',

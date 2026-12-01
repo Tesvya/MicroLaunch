@@ -20,18 +20,26 @@ const SECTIONS = [
     'Match scores and recommendations are suggestions based on the information in your profile. They do not guarantee that you will be accepted for a side-hustle or that you will earn a particular amount.'
   ]],
   ['Listings and applications', [
-    'Side-hustle listings are posted by our administrators. We try to keep them accurate but cannot guarantee every detail, such as pay, schedule, or availability.',
-    'Administrators review applications and may approve or reject them. When an application is rejected, we tell you the reason. Approval of an application does not make us your employer.',
-    'Files you attach to an application, such as a resume or certificate, are shared only with our administrators for reviewing that application.'
+    'Side-hustle listings are posted by employers whose business our administrators have verified. Administrators can suspend a listing that looks fraudulent or exploitative. We try to keep listings accurate but cannot guarantee every detail, such as pay, schedule, or availability.',
+    'Employers review applications and may approve or reject them. Either way, you receive their message explaining the decision. Approval of an application does not make MICROLAUNCH your employer, and the working arrangement is between you and the employer.',
+    'Files you attach to an application, such as a resume or certificate, are shared only with the employer who owns that listing and with our administrators if a problem is reported.'
   ]],
-  ['PWD verification', [
-    'If you identify as a person with disability (PWD), you must submit a valid PWD ID or supporting document. Administrators review it before PWD status affects your recommendations.',
-    'Submitting false or altered documents is not allowed and may lead to your account being suspended. Your documents are visible only to you and our administrators.'
+  ['ID verification', [
+    'Before you can apply, you must verify your account by uploading a valid ID or supporting document, such as a PWD ID, Senior Citizen ID, or School ID. The system reads a photo of the ID automatically and approves it when the ID type and your account name match. Anything it cannot confirm is checked by an administrator.',
+    'Your PWD, Senior Citizen or Student group only affects your recommendations once the matching ID is approved.',
+    'Submitting false or altered documents is not allowed and may lead to your account being suspended. Your documents are visible only to you and our administrators. Employers never see them.'
   ]],
-  ['Income tracking and payouts', [
-    'Income entries are recorded by you. You are responsible for their accuracy.',
-    'A payout can only be requested for a completed job you were approved for. An administrator must confirm that the job was completed before a payout is approved, and may reject a request with a reason.',
-    'Payment processing in the current version of MICROLAUNCH is simulated for demonstration purposes. No real money is transferred unless we clearly state otherwise.'
+  ['Employers', [
+    'Employers must submit proof of their business or identity and be verified by an administrator before they can post listings, review applicants, or pay workers.',
+    'Employers must describe work and pay honestly, must not ask workers to pay a fee to be hired, and must explain their decisions to applicants. We may suspend an employer or a listing that breaks these rules.'
+  ]],
+  ['Reports and disputes', [
+    'If something goes wrong, such as unpaid work, a misleading listing, or an unfair decision, you can report it from Report a Problem. An administrator reviews the report and tells you the outcome.'
+  ]],
+  ['Work, payments and income tracking', [
+    'After you finish an approved job, you submit proof of the work. The employer verifies it, or asks for changes, and then starts the payment. MICROLAUNCH tracks the payment and confirms it.',
+    'When a payment is confirmed, the amount is added to your Income Tracker automatically. You may also add your own entries; these are labelled as self-reported and you are responsible for their accuracy.',
+    'Payment processing in the current version of MICROLAUNCH runs through test (sandbox) or simulated gateways for demonstration purposes. No real money is transferred unless we clearly state otherwise.'
   ]],
   ['Acceptable use', [
     'You agree not to: give false information; impersonate another person; upload files that contain malware or that you have no right to share; harass other people; try to access other users’ accounts or data; interfere with the Service or its security; or use the Service for anything illegal.'

@@ -6,7 +6,7 @@ import { Card, Badge } from '../../../components/ui/Card'
 import { Button } from '../../../components/ui/Button'
 
 const peso = (n) => `\u20b1${Number(n || 0).toLocaleString('en-PH')}`
-const LABEL = { REQUESTED: 'Awaiting admin approval', PENDING: 'Approved, being paid', SUCCESS: 'Paid', REJECTED: 'Not approved' }
+const LABEL = { PENDING: 'Payment started, waiting for confirmation', SUCCESS: 'Paid and confirmed', REJECTED: 'Not approved', FAILED: 'Failed', REFUNDED: 'Refunded' }
 const TONE = { REQUESTED: 'amber', REJECTED: 'danger', SUCCESS: 'success', PENDING: 'amber', FAILED: 'danger', REFUNDED: 'neutral' }
 
 const Transactions = () => {
@@ -31,11 +31,11 @@ const Transactions = () => {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-ink-900">Transactions</h1>
-        <p className="mt-1 text-sm text-ink-muted">Your payout requests and their status. Total paid: <span className="font-medium text-success-600">{peso(total)}</span></p>
+        <p className="mt-1 text-sm text-ink-muted">Payments your employers sent you. They also appear in your Income Tracker automatically. Total paid: <span className="font-medium text-success-600">{peso(total)}</span></p>
       </div>
       {isLoading ? <p className="text-sm text-ink-muted">Loading transactions...</p>
         : transactions.length === 0 ? (
-          <Card className="text-center"><LuReceipt className="mx-auto mb-3 h-8 w-8 text-ink-faint" /><p className="text-sm text-ink-muted">No transactions yet. Use &ldquo;Request payout&rdquo; on a completed entry in your Income Tracker.</p></Card>
+          <Card className="text-center"><LuReceipt className="mx-auto mb-3 h-8 w-8 text-ink-faint" /><p className="text-sm text-ink-muted">No payments yet. After you submit proof of finished work and the employer verifies it, they pay you and the payment shows here.</p></Card>
         ) : (
           <div className="space-y-3">
             {transactions.map((t) => (
@@ -47,7 +47,7 @@ const Transactions = () => {
                       <Badge tone={TONE[t.status] || 'neutral'}>{LABEL[t.status] || t.status}</Badge>
                       <Badge tone="neutral">{t.method.replace('MOCK_', 'Simulated ')}</Badge>
                     </div>
-                    {t.incomeEntryId?.title ? <p className="mt-1 text-sm text-ink-900">{t.incomeEntryId.title}</p> : null}
+                    {(t.applicationId?.sideHustleId?.title || t.incomeEntryId?.title) ? <p className="mt-1 text-sm text-ink-900">{t.applicationId?.sideHustleId?.title || t.incomeEntryId?.title}</p> : null}
                     {t.rejectionReason ? <p className="mt-1 text-sm text-danger-600">Reason: {t.rejectionReason}</p> : null}
                     <p className="mt-1 text-xs text-ink-muted">{t.referenceNumber} &middot; {new Date(t.createdAt).toLocaleString()}</p>
                   </div>

@@ -1,0 +1,17 @@
+import { apiInstance } from '../../api/_base_.js'
+// Business verification (multipart: details + proof documents)
+export const getMyBusiness = async () => apiInstance.get('employers/me')
+export const submitBusiness = async (formData) => apiInstance.post('employers/me', formData)
+export const downloadEmployerFile = async (fileId) => apiInstance.get(`employers/files/${fileId}`, { responseType: 'blob' })
+// Listings (owner only)
+export const listMyListings = async () => apiInstance.get('side-hustles/mine')
+export const createListing = async (data) => apiInstance.post('side-hustles', data)
+export const updateListing = async (id, data) => apiInstance.put(`side-hustles/${id}`, data)
+export const deleteListing = async (id) => apiInstance.delete(`side-hustles/${id}`)
+// Applicants, work verification, payment
+export const listApplicants = async (status = '') => apiInstance.get('applications/employer/all', { params: status ? { status } : {} })
+export const decideApplicant = async (id, applicationStatus, decisionMessage) => apiInstance.patch(`applications/${id}/status`, { applicationStatus, decisionMessage })
+export const reviewWork = async (id, decision, message) => apiInstance.patch(`applications/${id}/review-work`, { decision, message })
+export const payWorker = async (data) => apiInstance.post('payments/pay', data)
+export const listEmployerPayments = async () => apiInstance.get('payments/employer/me')
+export const checkPayment = async (id) => apiInstance.post(`payments/${id}/verify`)

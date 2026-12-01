@@ -35,28 +35,37 @@ const client = () => {
 }
 const mailTo = (e) => mails.filter((m) => [].concat(m.to).includes(e))
 const tokenFrom = (m) => m.text.match(/token=([a-f0-9]+)/)[1]
-const newUser = async (label) => {
+const pngBuf = () => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)])
+const verifyId = async (c) => { const f = new FormData(); f.append('documentType', 'OTHER'); f.append('files', new Blob([pngBuf()]), 'id.png'); const q = await c.req('POST', '/profile/pwd-verification', f); await admin.req('PATCH', `/profile/pwd-verification/${q.p.pwdVerification._id}/decision`, { decision: 'APPROVED' }) }
+const newUser = async (label, verified = true) => {
   const c = client(); c.email = `${label}${Date.now()}${Math.floor(Math.random() * 1e5)}@example.com`
   await c.req('POST', '/auth/register', { name: `${label} user`, email: c.email, password: 'Password123', confirmPassword: 'Password123' })
   await c.req('POST', '/auth/verify-email', { token: tokenFrom(mailTo(c.email)[0]) })
   await c.req('POST', '/auth/login', { email: c.email, password: 'Password123' })
   c.id = (await c.req('GET', '/auth/check-user')).p.user._id
+  if (verified) await verifyId(c)
   return c
 }
 const admin = client()
-const mkListing = async (title, extra = {}) => (await admin.req('POST', '/side-hustles', { title, description: 'integration listing', requiredSkills: ['writing'], category: ['writing'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 100, payAmountMax: 200, openings: 5, ...extra })).p.sideHustle
-const decide = (id, applicationStatus, decisionMessage) => admin.req('PATCH', `/applications/${id}/status`, { applicationStatus, ...(decisionMessage ? { decisionMessage } : {}) })
+const employer = client() // the seeded demo employer (already verified) owns every listing these tests create
+const OK_MSG = 'Welcome aboard, we will send the details soon.'
+const mkListing = async (title, extra = {}) => (await employer.req('POST', '/side-hustles', { title, description: 'integration listing', requiredSkills: ['writing'], category: ['writing'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 100, payAmountMax: 200, openings: 5, ...extra })).p.sideHustle
+const decide = (id, applicationStatus, decisionMessage) => employer.req('PATCH', `/applications/${id}/status`, { applicationStatus, ...(decisionMessage ? { decisionMessage } : applicationStatus === 'APPROVED' ? { decisionMessage: OK_MSG } : {}) })
 const hired = async (c, listing) => { const a = (await c.req('POST', '/applications', { sideHustleId: listing._id })).p.application; await decide(a._id, 'APPROVED'); return a }
+// the worker submits proof, the employer verifies it: the application becomes COMPLETED and can be paid
+const finished = async (c, a) => { const f = new FormData(); f.append('note', 'All done, please check my work.'); await c.req('POST', `/applications/${a._id}/submit-work`, f); return employer.req('PATCH', `/applications/${a._id}/review-work`, { decision: 'ACCEPT', message: 'Verified, thank you.' }) }
+const pay = (a, amount, method = 'GCASH') => employer.req('POST', '/payments/pay', { applicationId: a._id, method, amount })
 const doneEntry = async (c, listing, amountEarned = 500) => (await c.req('POST', '/income/entries', { title: listing.title, sideHustleId: listing._id, amountEarned, hoursSpent: 4, status: 'COMPLETED' })).p.entry
 const notes = async (c) => (await c.req('GET', '/notifications')).p.notifications
 const png = () => new Blob([Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)])])
-const proof = () => { const f = new FormData(); f.append('files', png(), 'card.png'); return f }
+const proof = () => { const f = new FormData(); f.append('documentType', 'PWD_ID'); f.append('files', png(), 'card.png'); return f }
 const REASON = 'Please correct this and try again.'
 
 try {
   for (let i = 0; i < 60 && !(await fetch(`${B}/health`).then((r) => r.ok, () => false)); i++) await new Promise((r) => setTimeout(r, 500))
   await mongoose.connect(process.env.DATABASE_URL)
   await admin.req('POST', '/auth/login', { email: 'admin@microlaunch.local', password: 'Admin12345!' })
+  await employer.req('POST', '/auth/login', { email: 'employer@microlaunch.local', password: 'Employer12345!' })
   let r
 
   section('IT-01 Accounts <-> Email')
@@ -79,7 +88,7 @@ try {
   }
 
   section('IT-08 Password reset <-> Email <-> Sessions')
-  {
+  if (process.env.SKIP_IT08) console.log('  (skipped: SKIP_IT08 is set; FerretDB cannot run this atomic update)'); else {
     const u = await newUser('reset'); const other = client()
     await other.req('POST', '/auth/login', { email: u.email, password: 'Password123' })
     const resetMails = () => mailTo(u.email).filter((m) => m.subject.includes('Reset your'))
@@ -142,7 +151,7 @@ try {
 
   section('IT-02 Profile <-> PWD verification <-> Recommendations')
   {
-    const u = await newUser('pwdrec')
+    const u = await newUser('pwdrec', false)
     const listing = await mkListing('PWD Friendly Job', { suitableFor: ['PWD'] })
     const save = (g) => u.req('PUT', '/profile/me', { skills: ['writing'], interests: ['writing'], experienceLevel: 'BEGINNER', weeklyAvailabilityHours: 10, availableDays: ['MON'], preferredWorkMode: 'REMOTE', userGroup: g })
     const conf = async () => JSON.stringify((await u.req('GET', '/recommendations/me?limit=100')).p.recommendations.map((x) => [x.sideHustle._id, x.score, x.breakdown.mlComponent?.rfConfidence]).sort())
@@ -153,7 +162,7 @@ try {
     r = await admin.req('PATCH', `/profile/pwd-verification/${v._id}/decision`, { decision: 'APPROVED' })
     const approved = await conf()
     check('02.2', 'approved PWD claim reaches the matching engine', r.status === 200 && approved !== asOther && approved.includes(listing._id), 'recommendations are identical before and after approval')
-    check('02.3', 'user is notified and the decision is in the activity log', (await notes(u)).some((x) => x.title === 'PWD verification approved') && (await admin.req('GET', '/activity-logs')).p.logs.some((x) => x.activity.includes('Approved PWD verification of pwdrec user')))
+    check('02.3', 'user is notified and the decision is in the activity log', (await notes(u)).some((x) => x.title === 'ID verification approved') && (await admin.req('GET', '/activity-logs')).p.logs.some((x) => x.activity.includes('Approved ID verification of pwdrec user')))
   }
 
   section('IT-03 Applications <-> Email <-> Notifications <-> Listings')
@@ -165,56 +174,59 @@ try {
     check('03.1', 'rejection reason reaches email, notification and My Applications', !!m?.text.includes(REASON) && (await notes(u)).some((x) => x.message.includes(REASON)) && (await u.req('GET', '/applications/me')).p.applications[0].decisionMessage === REASON)
     r = await u.req('POST', '/applications', { sideHustleId: listing._id, coverNote: 'second try' })
     const row = (await admin.req('GET', '/applications/admin/all?status=PENDING')).p.applications.find((x) => x._id === a._id)
-    check('03.2', 'rejected applicant re-applies and reappears in the admin queue', r.status === 201 && row?.coverNote === 'second try')
-    mailDown = true; r = await decide(a._id, 'APPROVED', 'Welcome!'); mailDown = false
-    check('03.3', 'email outage does not block an admin decision', r.status === 200 && (await u.req('GET', '/applications/me')).p.applications[0].applicationStatus === 'APPROVED')
+    check('03.2', 'rejected applicant re-applies and the application is visible to admins', r.status === 201 && row?.coverNote === 'second try')
+    mailDown = true; r = await decide(a._id, 'APPROVED', 'Welcome aboard, details to follow.'); mailDown = false
+    check('03.3', 'email outage does not block an employer decision', r.status === 200 && (await u.req('GET', '/applications/me')).p.applications[0].applicationStatus === 'APPROVED')
     const d = await newUser('double'); const dl = await mkListing('Double Click Job')
     const both = await Promise.all([1, 2, 3].map(() => d.req('POST', '/applications', { sideHustleId: dl._id })))
     check('03.4', 'triple-clicking Apply creates one application', both.filter((x) => x.status === 201).length === 1 && (await d.req('GET', '/applications/me')).p.applications.length === 1, both.map((x) => x.status).join())
     const one = await mkListing('One Opening Race', { openings: 1 }); const x = await newUser('racea'), y = await newUser('raceb')
     const ax = (await x.req('POST', '/applications', { sideHustleId: one._id })).p.application, ay = (await y.req('POST', '/applications', { sideHustleId: one._id })).p.application
     const res = await Promise.all([decide(ax._id, 'APPROVED'), decide(ay._id, 'APPROVED')])
-    check('03.5', 'two admins approving at once cannot overfill a single opening', res.filter((q) => q.status === 200).length === 1, `approvals accepted=${res.filter((q) => q.status === 200).length}`)
+    check('03.5', 'two simultaneous approvals cannot overfill a single opening', res.filter((q) => q.status === 200).length === 1, `approvals accepted=${res.filter((q) => q.status === 200).length}`)
   }
 
-  section('IT-04 Applications <-> Income <-> Payouts <-> Payment provider')
+  section('IT-04 Applications <-> Work proof <-> Employer payment <-> Payment provider')
   {
     const u = await newUser('payout'); const listing = await mkListing('Payout Job')
-    const early = await doneEntry(u, listing)
-    r = await u.req('POST', '/payments/request', { incomeEntryId: early._id, method: 'GCASH' })
-    check('04.1', 'no payout for a job the user was never approved for', r.status === 400)
-    const a = await hired(u, listing); const e = await doneEntry(u, listing, 750)
-    const t = (await u.req('POST', '/payments/request', { incomeEntryId: e._id, method: 'GCASH' })).p.transaction
-    payDown = true; r = await admin.req('POST', `/payments/${t._id}/approve`, { jobConfirmed: true }); payDown = false
-    const still = (await admin.req('GET', '/payments/admin/all?status=REQUESTED')).p.payouts.some((x) => x._id === t._id)
-    check('04.2', 'provider outage: approval fails cleanly and the request keeps waiting', r.status === 502 && still && (await u.req('GET', '/applications/me')).p.applications[0].applicationStatus === 'APPROVED', `status=${r.status}`)
-    r = await admin.req('POST', `/payments/${t._id}/approve`, { jobConfirmed: true })
-    const link = r.p?.transaction?.gatewayReferenceId
-    check('04.3', 'retry works; provider is asked for the exact amount', r.status === 200 && !!r.p.checkoutUrl && links[link]?.amount === 75000)
+    const a = (await u.req('POST', '/applications', { sideHustleId: listing._id })).p.application
+    r = await pay(a, 750)
+    check('04.1', 'no payment for work that was never approved, submitted and verified (409)', r.status === 409)
+    await decide(a._id, 'APPROVED'); r = await pay(a, 750)
+    check('04.1b', 'approved is not enough: the work must be submitted and verified first (409)', r.status === 409)
+    r = await finished(u, a)
+    check('04.1c', 'proof of work + employer verification completes the application', r.status === 200 && (await u.req('GET', '/applications/me')).p.applications[0].applicationStatus === 'COMPLETED', JSON.stringify(r.data))
+    payDown = true; r = await pay(a, 750); payDown = false
+    const none = (await admin.req('GET', '/payments/admin/all')).p.transactions.some((x) => String(x.applicationId?._id || x.applicationId) === a._id)
+    check('04.2', 'provider outage: the payment fails cleanly and nothing is left half-created', r.status === 502 && !none, `status=${r.status}`)
+    r = await pay(a, 750)
+    const t = r.p?.transaction; const link = t?.gatewayReferenceId
+    check('04.3', 'retry works; the provider is asked for the exact amount the employer entered', r.status === 201 && !!r.p.checkoutUrl && links[link]?.amount === 75000, JSON.stringify(r.data))
     const mine = (await u.req('GET', '/payments/me')).p.transactions.find((x) => x._id === t._id)
-    check('04.4', 'user sees it approved, without the admin checkout link', mine?.status === 'PENDING' && !JSON.stringify(mine).includes('pm.test'))
-    check('04.5', 'approval completes the application', (await u.req('GET', '/applications/me')).p.applications.find((x) => x._id === a._id).applicationStatus === 'COMPLETED')
+    check('04.4', 'the worker sees the payment in progress, without the employer\'s checkout link', mine?.status === 'PENDING' && !JSON.stringify(mine).includes('pm.test'))
+    check('04.5', 'no earning is recorded until the payment is confirmed', !(await u.req('GET', '/income/entries')).p.entries.some((x) => x.applicationId === a._id))
+    r = await pay(a, 750); check('04.5b', 'a second payment cannot start while one is in progress (409)', r.status === 409)
     links[link].status = 'paid'
     const body = JSON.stringify({ data: { attributes: { type: 'link.payment.paid', data: { id: link } } } }); const ts = Math.floor(Date.now() / 1000)
     const hook = await fetch(`${B}/payments/paymongo/webhook`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Paymongo-Signature': `t=${ts},te=${crypto.createHmac('sha256', SECRET).update(`${ts}.${body}`).digest('hex')},li=` }, body })
-    const entry = (await u.req('GET', '/income/entries')).p.entries.find((x) => x._id === e._id)
-    check('04.6', 'provider webhook marks the payout and income entry as paid and notifies the user', hook.status === 200 && entry.payoutStatus === 'PAID' && (await notes(u)).some((x) => x.title === 'Payment confirmed'))
-    r = await u.req('POST', '/ratings', { sideHustleId: listing._id, incomeEntryId: e._id, stars: 5, feedback: 'ok' })
+    const entry = (await u.req('GET', '/income/entries')).p.entries.find((x) => x.applicationId === a._id)
+    check('04.6', 'provider webhook records the earning automatically (PLATFORM, PAID) and notifies both sides', hook.status === 200 && entry?.source === 'PLATFORM' && entry.payoutStatus === 'PAID' && entry.amountEarned === 750 && (await notes(u)).some((x) => x.title === 'Payment received') && (await notes(employer)).some((x) => x.title === 'Payment confirmed'))
+    r = await u.req('POST', '/ratings', { sideHustleId: listing._id, incomeEntryId: entry._id, stars: 5, feedback: 'ok' })
     check('04.7', 'paid job can be rated and the listing average updates', r.status === 201 && (await u.req('GET', `/ratings/side-hustle/${listing._id}/summary`)).p.averageStars === 5)
 
-    const w = await newUser('withdrawn'); const wl = await mkListing('Withdrawn Job'); const wa = await hired(w, wl); const we = await doneEntry(w, wl)
-    const wt = (await w.req('POST', '/payments/request', { incomeEntryId: we._id, method: 'MOCK_GCASH' })).p.transaction
-    await decide(wa._id, 'REJECTED', REASON)
-    r = await admin.req('POST', `/payments/${wt._id}/approve`, { jobConfirmed: true })
-    check('04.8', 'payout cannot be approved after the approval was withdrawn', r.status === 409)
+    const w = await newUser('withdrawn'); const wl = await mkListing('Withdrawn Job'); const wa = await hired(w, wl)
+    r = await pay(wa, 100, 'MOCK_GCASH')
+    check('04.8', 'an approved worker who has not submitted proof cannot be paid (409)', r.status === 409)
+    r = await employer.req('PATCH', `/applications/${wa._id}/review-work`, { decision: 'ACCEPT', message: 'Nothing was submitted yet.' })
+    check('04.8b', 'work that was never submitted cannot be verified (409)', r.status === 409, `status=${r.status}`)
 
-    const g = await newUser('deleted'); const gl = await mkListing('Deleted Job'); await hired(g, gl); const ge = await doneEntry(g, gl)
-    const gt = (await g.req('POST', '/payments/request', { incomeEntryId: ge._id, method: 'MOCK_GCASH' })).p.transaction
-    await admin.req('DELETE', `/side-hustles/${gl._id}`)
-    const pages = await Promise.all([g.req('GET', '/applications/me'), g.req('GET', '/income/entries'), g.req('GET', '/payments/me'), admin.req('GET', '/applications/admin/all'), admin.req('GET', '/payments/admin/all')])
-    check('04.9', 'deleting a listing does not break any user or admin page', pages.every((x) => x.status === 200), pages.map((x) => x.status).join())
-    r = await admin.req('POST', `/payments/${gt._id}/approve`, { jobConfirmed: true })
-    check('04.10', 'work done on a since-deleted listing can still be paid', r.status === 200 && r.p.transaction.status === 'SUCCESS', JSON.stringify(r.data))
+    const g = await newUser('deleted'); const gl = await mkListing('Deleted Job'); const ga = await hired(g, gl); await finished(g, ga)
+    r = await employer.req('DELETE', `/side-hustles/${gl._id}`)
+    check('04.9', 'a listing with hired workers cannot be deleted, so they can still be paid (409)', r.status === 409 && /Close it/.test(r.data?.message || ''), JSON.stringify(r.data))
+    const gt = await pay(ga, 300)
+    check('04.10', 'the finished work on that listing can still be paid', gt.status === 201 && !!gt.p.checkoutUrl, JSON.stringify(gt.data))
+    const pages = await Promise.all([g.req('GET', '/applications/me'), g.req('GET', '/income/entries'), g.req('GET', '/payments/me'), admin.req('GET', '/applications/admin/all'), admin.req('GET', '/payments/admin/all'), employer.req('GET', '/payments/employer/me'), employer.req('GET', '/applications/employer/all')])
+    check('04.11', 'all worker, employer and admin pages load with payments in every state', pages.every((x) => x.status === 200), pages.map((x) => x.status).join())
   }
 
   section('IT-05 Transactions <-> Dashboard <-> Reports')
@@ -224,21 +236,21 @@ try {
     const o = (await admin.req('GET', '/admin/overview')).p
     const f = (await admin.req('POST', '/reports/generate', { reportType: 'FINANCIAL', reportPeriod: 'ALL_TIME' })).p.report.summary
     check('05.1', 'overview, financial report and database agree on paid payouts', o.successfulTransactionCount === paid.n && f.successfulTransactions === paid.n && f.totalTransacted === paid.total, JSON.stringify({ o: o.successfulTransactionCount, f, paid }))
-    check('05.2', 'requested and rejected payouts are not counted as paid', (await db.collection('transactions').countDocuments({ status: { $ne: 'SUCCESS' } })) > 0 && f.successfulTransactions === paid.n)
-    check('05.3', 'overview waiting counts match the admin queues', o.pendingPayouts === (await admin.req('GET', '/payments/admin/all?status=REQUESTED')).p.payouts.length && o.pendingApplications === (await admin.req('GET', '/applications/admin/all?status=PENDING')).p.applications.length && o.pendingPwdVerifications === (await admin.req('GET', '/profile/pwd-verification/admin/all?status=PENDING')).p.verifications.length)
+    check('05.2', 'payments still in progress are not counted as paid', (await db.collection('transactions').countDocuments({ status: { $ne: 'SUCCESS' } })) > 0 && f.successfulTransactions === paid.n)
+    check('05.3', 'overview waiting counts match the admin queues', o.pendingApplications === (await admin.req('GET', '/applications/admin/all?status=PENDING')).p.applications.length && o.pendingPwdVerifications === (await admin.req('GET', '/profile/pwd-verification/admin/all?status=PENDING')).p.verifications.length)
   }
 
   section('IT-06 Access control across modules')
   {
     const u = await newUser('access'); const X = '000000000000000000000000'
-    const adminRoutes = [['GET', '/admin/overview'], ['GET', '/admin/users'], ['PATCH', `/admin/users/${X}/status`], ['GET', '/applications/admin/all'], ['PATCH', `/applications/${X}/status`], ['GET', '/payments/admin/all'], ['POST', `/payments/${X}/approve`], ['POST', `/payments/${X}/reject`], ['GET', '/profile/pwd-verification/admin/all'], ['PATCH', `/profile/pwd-verification/${X}/decision`], ['GET', '/reports'], ['POST', '/reports/generate'], ['GET', '/activity-logs'], ['POST', '/side-hustles'], ['PUT', `/side-hustles/${X}`], ['DELETE', `/side-hustles/${X}`]]
+    const adminRoutes = [['GET', '/admin/overview'], ['GET', '/admin/users'], ['PATCH', `/admin/users/${X}/status`], ['GET', '/applications/admin/all'], ['PATCH', `/applications/${X}/status`], ['GET', '/payments/admin/all'], ['GET', '/employers/admin/all'], ['PATCH', `/employers/${X}/decision`], ['GET', '/profile/pwd-verification/admin/all'], ['PATCH', `/profile/pwd-verification/${X}/decision`], ['GET', '/reports'], ['POST', '/reports/generate'], ['GET', '/activity-logs'], ['POST', '/side-hustles'], ['PUT', `/side-hustles/${X}`], ['DELETE', `/side-hustles/${X}`]]
     const body = (m) => (m === 'GET' ? undefined : {})
     const asUser = await Promise.all(adminRoutes.map(([m, p]) => u.req(m, p, body(m)))), asAnon = await Promise.all(adminRoutes.map(([m, p]) => client().req(m, p, body(m))))
     check('06.1', `all ${adminRoutes.length} admin endpoints refuse a normal user (403)`, asUser.every((x) => x.status === 403), adminRoutes.filter((_, i) => asUser[i].status !== 403).join(' | '))
     check('06.2', `all ${adminRoutes.length} admin endpoints refuse anonymous visitors (401)`, asAnon.every((x) => x.status === 401), adminRoutes.filter((_, i) => asAnon[i].status !== 401).join(' | '))
     const v = await newUser('victim'); const vl = await mkListing('Victim Job'); await hired(v, vl); const ve = await doneEntry(v, vl)
-    const steal = await Promise.all([u.req('PUT', `/income/entries/${ve._id}`, { amountEarned: 1 }), u.req('DELETE', `/income/entries/${ve._id}`), u.req('POST', '/payments/request', { incomeEntryId: ve._id, method: 'MOCK_GCASH' })])
-    check('06.3', "a user cannot edit, delete or claim another user's income (404)", steal.every((x) => x.status === 404), steal.map((x) => x.status).join())
+    const steal = await Promise.all([u.req('PUT', `/income/entries/${ve._id}`, { amountEarned: 1 }), u.req('DELETE', `/income/entries/${ve._id}`), u.req('POST', '/payments/pay', { applicationId: X, method: 'MOCK_GCASH', amount: 1 })])
+    check('06.3', "a user cannot edit or delete another user's income (404), nor start a payment (403)", steal[0].status === 404 && steal[1].status === 404 && steal[2].status === 403, steal.map((x) => x.status).join())
     r = await u.req('POST', '/ratings', { sideHustleId: vl._id, incomeEntryId: ve._id, stars: 1, feedback: 'never worked here' })
     check('06.4', 'a user cannot rate a job they never worked on', r.status >= 400, `accepted with ${r.status}`)
     const fake = (await u.req('POST', '/income/entries', { title: 'fake', sideHustleId: vl._id, amountEarned: 1, status: 'COMPLETED' })).p.entry
@@ -254,7 +266,7 @@ try {
     const u = await newUser('input')
     r = await client().req('POST', '/auth/login', { email: { $gt: '' }, password: { $gt: '' } })
     check('07.1', 'database-operator injection at login is refused (400)', r.status === 400, `status=${r.status}`)
-    const bad = [['GET', '/side-hustles/not-an-id'], ['GET', '/ratings/side-hustle/not-an-id/summary'], ['PUT', '/income/entries/not-an-id', { hoursSpent: 1 }], ['POST', '/payments/not-an-id/verify', {}], ['POST', '/payments/request', { incomeEntryId: 'x', method: 'GCASH' }], ['PATCH', '/applications/not-an-id/cancel', {}]]
+    const bad = [['GET', '/side-hustles/not-an-id'], ['GET', '/ratings/side-hustle/not-an-id/summary'], ['PUT', '/income/entries/not-an-id', { hoursSpent: 1 }], ['POST', '/payments/not-an-id/verify', {}], ['POST', '/payments/pay', { applicationId: 'x', method: 'GCASH', amount: 1 }], ['PATCH', '/applications/not-an-id/cancel', {}]]
     const res = await Promise.all(bad.map(([m, p, b]) => u.req(m, p, b)))
     check('07.2', 'malformed IDs give a clean 4xx, not a server error', res.every((x) => x.status < 500), bad.filter((_, i) => res[i].status >= 500).map((x) => `${x[0]} ${x[1]}`).join(' | '))
     r = await u.req('GET', '/side-hustles?search=' + encodeURIComponent('c++ (remote'))

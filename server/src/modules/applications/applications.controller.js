@@ -3,6 +3,8 @@ import Application from './models/application.model.js'
 import ApplicationFile from './models/application-file.model.js'
 import SideHustle from '../sidehustles/models/side-hustle.model.js'
 import UserProfile from '../profile/models/user-profile.model.js'
+import PwdVerification from '../profile/models/pwd-verification.model.js'
+import Transaction from '../transactions/models/transaction.model.js'
 import { createNotification } from '../notifications/notifications.controller.js'
 import { logActivity } from '../activitylogs/activitylogs.controller.js'
 import { sendMail, decisionEmail } from '../../shared/utils/mailer.js'
@@ -35,8 +37,13 @@ export const applyToSideHustle = async (req, res) => {
             checked.push({ name, mimeType: type.mimeType, size: f.size, buffer: f.buffer })
         }
 
+        // Job seekers must be verified (ID checked automatically or by an admin) before they can apply
+        const verification = await PwdVerification.findOne({ userId: req.user._id }).select('status')
+        if (verification?.status !== 'APPROVED') return res.status(403).json({ code: 'VERIFICATION_REQUIRED', message: verification?.status === 'PENDING' ? 'Your ID is still being verified. You can apply as soon as it is approved.' : 'Verify your account first: upload a valid ID (PWD, Senior Citizen, School or other supporting document) under My Profile.' })
+
         const listing = await SideHustle.findById(sideHustleId)
         if (!listing || listing.status !== 'ACTIVE') return res.status(404).json({ message: 'Side-hustle listing not found or no longer active' })
+
 
         const fields = { coverNote: coverNote || '', recommendationId: mongoose.isValidObjectId(recommendationId) ? recommendationId : null }
         let application = await Application.findOne({ userId: req.user._id, sideHustleId })
@@ -67,7 +74,10 @@ export const applyToSideHustle = async (req, res) => {
 
 export const listMyApplications = async (req, res) => {
     try {
-        const applications = await Application.find({ userId: req.user._id }).populate('sideHustleId', 'title workMode payAmountMin payAmountMax payType location status').sort({ applicationDate: -1 })
+        const apps = await Application.find({ userId: req.user._id }).populate({ path: 'sideHustleId', select: 'title workMode payAmountMin payAmountMax payType location status employerId', populate: { path: 'employerId', select: 'name' } }).sort({ applicationDate: -1 }).lean()
+        const txs = await Transaction.find({ applicationId: { $in: apps.map((a) => a._id) } }).select('applicationId status amount referenceNumber').sort({ createdAt: 1 }).lean()
+        const payment = new Map(); for (const t of txs) { if (payment.get(String(t.applicationId))?.status !== 'SUCCESS') payment.set(String(t.applicationId), t) } // a paid one always wins
+        const applications = apps.map((a) => ({ ...a, payment: payment.get(String(a._id)) || null }))
         return res.status(200).json({ properties: { applications } })
     } catch (error) { return res.status(500).json({ message: error.message }) }
 }
@@ -88,9 +98,14 @@ export const downloadAttachment = async (req, res) => {
     try {
         if (!mongoose.isValidObjectId(req.params.fileId)) return res.status(404).json({ message: 'File not found' })
         const file = await ApplicationFile.findById(req.params.fileId)
-        const isAdmin = req.user.roleId?.name === 'ADMIN'
+        const role = req.user.roleId?.name
+        let allowed = Boolean(file) && (role === 'ADMIN' || String(file.userId) === String(req.user._id))
+        if (file && !allowed && role === 'EMPLOYER') { // the employer who owns the listing the file was sent to
+            const app = await Application.findById(file.applicationId).select('sideHustleId').populate('sideHustleId', 'employerId')
+            allowed = String(app?.sideHustleId?.employerId) === String(req.user._id)
+        }
         // 404 (not 403) for other people's files so their existence is not revealed
-        if (!file || (!isAdmin && String(file.userId) !== String(req.user._id))) return res.status(404).json({ message: 'File not found' })
+        if (!allowed) return res.status(404).json({ message: 'File not found' })
         res.setHeader('Content-Disposition', attachmentHeader(file.originalName)) // always a download, never rendered inline by the browser
         res.setHeader('Content-Type', file.mimeType)    // the type we VERIFIED from the file's contents
         res.setHeader('Cache-Control', 'private, no-store')
@@ -98,35 +113,56 @@ export const downloadAttachment = async (req, res) => {
     } catch (error) { return res.status(500).json({ message: error.message }) }
 }
 
-// ── ADMIN ─────────────────────────────────────────────────────────────────────
+// ── EMPLOYER + ADMIN READ-ONLY VIEW ───────────────────────────────────────────
 
+const decorate = async (apps) => {
+    // Give the reviewer what they need to decide: applicant profile + ID verification + how many openings are already filled
+    const userIds = [...new Set(apps.map((a) => a.userId?._id).filter(Boolean).map(String))].map((i) => new mongoose.Types.ObjectId(i))
+    const [profiles, verifications] = userIds.length ? await Promise.all([
+        UserProfile.find({ userId: { $in: userIds } }).select('userId bio skills interests qualifications experienceLevel weeklyAvailabilityHours availableDays userGroup location').lean(),
+        PwdVerification.find({ userId: { $in: userIds } }).select('userId status documentType autoVerified').lean()
+    ]) : [[], []]
+    const profileByUser = new Map(profiles.map((p) => [String(p.userId), p]))
+    const verifiedByUser = new Map(verifications.map((v) => [String(v.userId), v]))
+    const filled = await filledCountMap(apps.map((a) => a.sideHustleId?._id).filter(Boolean))
+    const txs = await Transaction.find({ applicationId: { $in: apps.map((a) => a._id) } }).select('applicationId status amount referenceNumber').sort({ createdAt: 1 }).lean()
+    const payment = new Map(); for (const t of txs) { if (payment.get(String(t.applicationId))?.status !== 'SUCCESS') payment.set(String(t.applicationId), t) }
+    return apps.map((a) => ({ ...a, applicantProfile: a.userId ? profileByUser.get(String(a.userId._id)) || null : null, applicantVerification: a.userId ? verifiedByUser.get(String(a.userId._id)) || null : null, approvedCount: a.sideHustleId ? filled.get(String(a.sideHustleId._id)) || 0 : 0, payment: payment.get(String(a._id)) || null }))
+}
+const LISTING_FIELDS = 'title workMode payAmountMin payAmountMax payType openings status employerId'
+
+/** EMPLOYER: applications to the employer's own listings only. */
+export const listEmployerApplications = async (req, res) => {
+    try {
+        const mine = await SideHustle.find({ employerId: req.user._id }).select('_id').lean()
+        const { status } = req.query
+        const apps = await Application.find({ sideHustleId: { $in: mine.map((l) => l._id) }, ...(status ? { applicationStatus: status } : {}) })
+            .populate('userId', 'name email').populate('sideHustleId', LISTING_FIELDS).sort({ applicationDate: -1 }).lean()
+        return res.status(200).json({ properties: { applications: await decorate(apps) } })
+    } catch (error) { return res.status(500).json({ message: error.message }) }
+}
+
+/** ADMIN: read-only monitoring of every application. Admins do not approve or reject applicants. */
 export const listAllApplications = async (req, res) => {
     try {
         const { status } = req.query
         const apps = await Application.find(status ? { applicationStatus: status } : {})
-            .populate('userId', 'name email')
-            .populate('sideHustleId', 'title workMode payAmountMin payAmountMax payType openings status')
-            .sort({ applicationDate: -1 }).lean()
-        // Give the admin what they need to decide: applicant profile + how many openings are already filled
-        const userIds = [...new Set(apps.map((a) => a.userId?._id).filter(Boolean).map(String))]
-        const profiles = userIds.length ? await UserProfile.find({ userId: { $in: userIds.map((i) => new mongoose.Types.ObjectId(i)) } }).select('userId bio skills interests qualifications experienceLevel weeklyAvailabilityHours availableDays userGroup location').lean() : []
-        const profileByUser = new Map(profiles.map((p) => [String(p.userId), p]))
-        const filled = await filledCountMap(apps.map((a) => a.sideHustleId?._id).filter(Boolean))
-        const applications = apps.map((a) => ({ ...a, applicantProfile: a.userId ? profileByUser.get(String(a.userId._id)) || null : null, approvedCount: a.sideHustleId ? filled.get(String(a.sideHustleId._id)) || 0 : 0 }))
-        return res.status(200).json({ properties: { applications } })
+            .populate('userId', 'name email').populate({ path: 'sideHustleId', select: LISTING_FIELDS, populate: { path: 'employerId', select: 'name email' } }).sort({ applicationDate: -1 }).lean()
+        return res.status(200).json({ properties: { applications: await decorate(apps) } })
     } catch (error) { return res.status(500).json({ message: error.message }) }
 }
 
-// Allowed moves. REJECTED / COMPLETED / CANCELLED are final for admins; the applicant may re-apply after REJECTED or CANCELLED.
-const ALLOWED = { PENDING: ['APPROVED', 'REJECTED'], APPROVED: ['COMPLETED', 'REJECTED'] }
+// Allowed moves for the employer. Work is verified separately (reviewWork); payment follows verification.
+const ALLOWED = { PENDING: ['APPROVED', 'REJECTED'], APPROVED: ['REJECTED'] }
 
 export const updateApplicationStatus = async (req, res) => {
     try {
         const { applicationStatus, decisionMessage } = req.validatedData.body
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Application not found' })
-        const app = await Application.findById(req.params.id).populate('userId', 'name email').populate('sideHustleId', 'title openings status')
-        if (!app) return res.status(404).json({ message: 'Application not found' })
-        if (!app.userId || !app.sideHustleId) return res.status(409).json({ message: 'The applicant or the listing no longer exists' })
+        const app = await Application.findById(req.params.id).populate('userId', 'name email').populate('sideHustleId', 'title openings status employerId')
+        // 404 for applications to somebody else's listing, so employers cannot probe each other
+        if (!app || !app.sideHustleId || String(app.sideHustleId.employerId) !== String(req.user._id)) return res.status(404).json({ message: 'Application not found' })
+        if (!app.userId) return res.status(409).json({ message: 'The applicant no longer exists' })
         if (!ALLOWED[app.applicationStatus]?.includes(applicationStatus)) return res.status(409).json({ message: `An application that is ${app.applicationStatus.toLowerCase()} cannot be changed to ${applicationStatus.toLowerCase()}.` })
 
         const listing = app.sideHustleId
@@ -135,15 +171,15 @@ export const updateApplicationStatus = async (req, res) => {
         // Returns an error message, or '' once saved
         const applyDecision = async () => {
             if (applicationStatus === 'APPROVED' && listing.openings != null) {
-                const taken = await Application.countDocuments({ sideHustleId: listing._id, applicationStatus: { $in: ['APPROVED', 'COMPLETED'] } })
+                const taken = await Application.countDocuments({ sideHustleId: listing._id, applicationStatus: { $in: ['APPROVED', 'SUBMITTED', 'COMPLETED'] } })
                 if (taken >= listing.openings) return `All ${listing.openings} opening(s) for this side-hustle are already filled. Increase the number of openings on the listing first.`
                 fillsLastOpening = taken + 1 >= listing.openings
             }
-            app.applicationStatus = applicationStatus
-            if (applicationStatus !== 'COMPLETED') app.decisionMessage = (decisionMessage || '').trim()
-            app.decidedAt = new Date(); app.decidedBy = req.user._id; app.updatedAt = new Date()
-            // Only if nobody (another admin, or the applicant cancelling) changed it in the meantime
-            const saved = await Application.updateOne({ _id: app._id, applicationStatus: previousStatus }, { $set: { applicationStatus, decisionMessage: app.decisionMessage, decidedAt: app.decidedAt, decidedBy: app.decidedBy, updatedAt: app.updatedAt } })
+            const message = (decisionMessage || '').trim()
+            const now = new Date()
+            // Only if nobody (another tab, or the applicant cancelling) changed it in the meantime
+            const saved = await Application.updateOne({ _id: app._id, applicationStatus: previousStatus }, { $set: { applicationStatus, decisionMessage: message, decidedAt: now, decidedBy: req.user._id, updatedAt: now } })
+            app.applicationStatus = applicationStatus; app.decisionMessage = message
             return saved.modifiedCount ? '' : 'This application was just changed by someone else. Refresh and try again.'
         }
         const problem = applicationStatus === 'APPROVED' ? await withListingLock(listing._id, applyDecision) : await applyDecision()
@@ -157,18 +193,64 @@ export const updateApplicationStatus = async (req, res) => {
 
         const msg = app.decisionMessage
         const note = {
-            APPROVED: { title: 'Application approved', message: `Congratulations! Your application to "${listing.title}" has been approved.${msg ? ` Message from the admin: ${msg}` : ''}` },
-            REJECTED: { title: 'Application not approved', message: `Your application to "${listing.title}" was not approved. Reason: ${msg}` },
-            COMPLETED: { title: 'Application completed', message: `Your application to "${listing.title}" has been marked as completed.` }
+            APPROVED: { title: 'Application approved', message: `Congratulations! Your application to "${listing.title}" has been approved. Message from the employer: ${msg} When the work is done, submit your proof of completion under My Applications.` },
+            REJECTED: { title: 'Application not approved', message: `Your application to "${listing.title}" was not approved. Reason: ${msg}` }
         }[applicationStatus]
         await createNotification({ userId: app.userId._id, notificationType: 'APPLICATION', ...note })
 
-        if (applicationStatus !== 'COMPLETED') { // email is best-effort and never blocks the decision
-            try { await sendMail({ to: app.userId.email, ...decisionEmail({ name: app.userId.name, listingTitle: listing.title, status: applicationStatus, message: msg, siteUrl: publicClientUrl() }) }) }
-            catch (error) { console.error('[Mail] Decision email failed:', error.message) }
-        }
+        try { await sendMail({ to: app.userId.email, ...decisionEmail({ name: app.userId.name, listingTitle: listing.title, status: applicationStatus, message: msg, siteUrl: publicClientUrl() }) }) } // best-effort, never blocks the decision
+        catch (error) { console.error('[Mail] Decision email failed:', error.message) }
 
-        await logActivity({ adminId: req.user._id, activity: `${applicationStatus === 'REJECTED' ? 'Rejected' : applicationStatus === 'APPROVED' ? 'Approved' : 'Completed'} application of ${app.userId.name} for "${listing.title}"`, module: 'APPLICATIONS' })
+        await logActivity({ adminId: req.user._id, activity: `${applicationStatus === 'REJECTED' ? 'Rejected' : 'Approved'} application of ${app.userId.name} for "${listing.title}"`, module: 'APPLICATIONS' })
         return res.status(200).json({ message: 'Application updated', properties: { application: app } })
+    } catch (error) { return res.status(500).json({ message: error.message }) }
+}
+
+// ── PROOF OF COMPLETED WORK ───────────────────────────────────────────────────
+
+/** USER: submits proof that the approved work is done. APPROVED -> SUBMITTED. */
+export const submitWork = async (req, res) => {
+    try {
+        const note = String(req.body.note || '').trim().slice(0, 1000)
+        const checked = []
+        for (const f of req.files || []) {
+            const name = cleanFileName(f.originalname)
+            const type = detectFileType(f.buffer, name)
+            if (!type) return res.status(400).json({ message: `"${name}" is not a supported file. Attach PDF, PNG, JPG or Word (.doc/.docx) files only.` })
+            checked.push({ name, mimeType: type.mimeType, size: f.size, buffer: f.buffer })
+        }
+        if (note.length < 10 && !checked.length) return res.status(400).json({ message: 'Describe what you completed (at least 10 characters) or attach proof of the finished work.' })
+        const app = await Application.findOne({ _id: req.params.id, userId: req.user._id }).populate('sideHustleId', 'title employerId')
+        if (!app) return res.status(404).json({ message: 'Application not found' })
+        if (app.applicationStatus !== 'APPROVED') return res.status(409).json({ message: 'You can only submit work for an approved application that has not been submitted yet.' })
+
+        const docs = checked.length ? await ApplicationFile.insertMany(checked.map((c) => ({ userId: req.user._id, applicationId: app._id, kind: 'SUBMISSION', originalName: c.name, mimeType: c.mimeType, size: c.size, data: c.buffer }))) : []
+        const submission = { note, submittedAt: new Date(), attachments: docs.map((d) => ({ fileId: d._id, originalName: d.originalName, mimeType: d.mimeType, size: d.size })) }
+        const saved = await Application.updateOne({ _id: app._id, applicationStatus: 'APPROVED' }, { $set: { applicationStatus: 'SUBMITTED', submission, reviewNote: '', updatedAt: new Date() } })
+        if (!saved.modifiedCount) { await ApplicationFile.deleteMany({ _id: { $in: docs.map((d) => d._id) } }); return res.status(409).json({ message: 'This application just changed. Refresh and try again.' }) }
+        if (app.sideHustleId?.employerId) await createNotification({ userId: app.sideHustleId.employerId, notificationType: 'APPLICATION', title: 'Work submitted for review', message: `${req.user.name} submitted proof of completed work for "${app.sideHustleId.title}". Review it under Applicants.` })
+        await createNotification({ userId: req.user._id, notificationType: 'APPLICATION', title: 'Work submitted', message: `Your proof of completion for "${app.sideHustleId?.title}" was sent to the employer for verification.` })
+        return res.status(200).json({ message: 'Work submitted for verification', properties: { application: { ...app.toObject(), applicationStatus: 'SUBMITTED', submission } } })
+    } catch (error) { return res.status(500).json({ message: error.message }) }
+}
+
+/** EMPLOYER: accepts the submitted work (SUBMITTED -> COMPLETED, ready to pay) or asks for changes (back to APPROVED). */
+export const reviewWork = async (req, res) => {
+    try {
+        const { decision } = req.body
+        const message = String(req.body.message || '').trim().slice(0, 500)
+        if (!['ACCEPT', 'REQUEST_CHANGES'].includes(decision)) return res.status(400).json({ message: 'Invalid decision' })
+        if (message.length < 10) return res.status(400).json({ message: decision === 'ACCEPT' ? 'Add a short confirmation message for the worker (at least 10 characters).' : 'Tell the worker what to change (at least 10 characters).' })
+        const app = await Application.findById(req.params.id).populate('userId', 'name').populate('sideHustleId', 'title employerId')
+        if (!app || !app.sideHustleId || String(app.sideHustleId.employerId) !== String(req.user._id)) return res.status(404).json({ message: 'Application not found' })
+        if (app.applicationStatus !== 'SUBMITTED') return res.status(409).json({ message: 'There is no submitted work to review for this application.' })
+        const next = decision === 'ACCEPT' ? 'COMPLETED' : 'APPROVED'
+        const saved = await Application.updateOne({ _id: app._id, applicationStatus: 'SUBMITTED' }, { $set: { applicationStatus: next, reviewNote: message, decidedAt: new Date(), decidedBy: req.user._id, updatedAt: new Date() } })
+        if (!saved.modifiedCount) return res.status(409).json({ message: 'This application was just changed. Refresh and try again.' })
+        if (app.userId) await createNotification({ userId: app.userId._id, notificationType: 'APPLICATION', ...(decision === 'ACCEPT'
+            ? { title: 'Work verified', message: `The employer verified your work for "${app.sideHustleId.title}". Message: ${message} Payment will be sent by the employer and appear under Transactions.` }
+            : { title: 'Changes requested', message: `The employer asked for changes on "${app.sideHustleId.title}". ${message} Fix them and submit again.` }) })
+        await logActivity({ adminId: req.user._id, activity: `${decision === 'ACCEPT' ? 'Verified work of' : 'Requested changes from'} ${app.userId?.name || 'a deleted user'} for "${app.sideHustleId.title}"`, module: 'APPLICATIONS' })
+        return res.status(200).json({ message: decision === 'ACCEPT' ? 'Work verified' : 'Changes requested', properties: { applicationStatus: next } })
     } catch (error) { return res.status(500).json({ message: error.message }) }
 }
