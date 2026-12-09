@@ -4,6 +4,7 @@ import mongoose from 'mongoose'
 const schema = new mongoose.Schema({
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     applicationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Application', required: true },
+    kind: { type: String, enum: ['APPLICATION', 'SUBMISSION'], default: 'APPLICATION' },
     originalName: { type: String, required: true },
     mimeType: { type: String, required: true },
     size: { type: Number, required: true },

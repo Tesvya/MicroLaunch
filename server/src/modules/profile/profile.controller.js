@@ -9,7 +9,7 @@ export const upsertMyProfile = async (req, res) => {
     try {
         const payload = req.validatedData.body
         // PWD needs proof on file. It only affects matching once an admin approves it (see recommendations.controller).
-        if (payload.userGroup === 'PWD' && !(await PwdVerification.exists({ userId: req.user._id, status: { $in: ['PENDING', 'APPROVED'] } }))) return res.status(400).json({ message: 'Please submit your PWD card or supporting documents before selecting PWD.' })
+        if (payload.userGroup === 'PWD' && !(await PwdVerification.exists({ userId: req.user._id, status: { $in: ['PENDING', 'APPROVED'] }, documentType: 'PWD_ID' }))) return res.status(400).json({ message: 'Please submit your PWD ID before selecting PWD.' })
         const normalized = { ...payload, skills: payload.skills?.map((s)=>s.trim().toLowerCase()).filter(Boolean), interests: payload.interests?.map((s)=>s.trim().toLowerCase()).filter(Boolean), updatedAt: new Date() }
         const profile = await UserProfile.findOneAndUpdate({ userId: req.user._id }, { $set: normalized, $setOnInsert: { userId: req.user._id } }, { new: true, upsert: true })
         await User.updateOne({ _id: req.user._id }, { $set: { hasCompletedProfile: true, updatedAt: new Date() } })

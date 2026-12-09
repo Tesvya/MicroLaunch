@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { LuActivity } from 'react-icons/lu'
 import { useReportsStore } from '../../../store/admin/reports.store'
 
-const MODULES = ['', 'USER_MANAGEMENT', 'LISTINGS', 'APPLICATIONS', 'RECOMMENDATIONS', 'REPORTS', 'TRANSACTIONS', 'FEEDBACK', 'SYSTEM']
+const MODULES = ['', 'USER_MANAGEMENT', 'LISTINGS', 'APPLICATIONS', 'RECOMMENDATIONS', 'REPORTS', 'TRANSACTIONS', 'FEEDBACK', 'EMPLOYERS', 'VERIFICATION', 'DISPUTES', 'SYSTEM']
 
 const AdminActivityLogs = () => {
     const { logs, isLoading, fetchLogs } = useReportsStore()

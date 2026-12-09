@@ -76,3 +76,14 @@ npm run smoke -- https://your-site.onrender.com   # read-only checks for a live 
 - Admins see the applicant's message, profile summary and files on the Applications page. Rejecting requires a reason (min 10 chars) that is sent to the applicant as a notification and email. Rejected applicants can apply again while the listing is open.
 - Listings have "Applicants needed" (`openings`); a listing closes automatically when all openings are approved. Older listings with no number are uncapped until edited.
 - "Save" is now "Favorite" with a Favorites page. Wording lives in `web/src/shared/labels.js`.
+
+## Trying the employer flow safely (separate test database)
+
+`npm run seed:test` and `npm run dev:test` (in `server/`) use the same cluster as `server/.env` but a database called
+`microlaunch_test`, so your real data is never touched. Set `TEST_DB_NAME` to use another name.
+
+1. `cd server && npm install && npm run seed:test` (creates admin, a demo employer and sample listings; note the printed employer password, or set `SEED_EMPLOYER_PASSWORD` first)
+2. `npm run dev:test` in `server/`, and `npm run dev` in `web/`
+3. Walk through: job seeker uploads an ID -> admin reviews it -> employer registers and submits documents -> admin verifies the employer -> employer posts a listing -> job seeker applies -> employer approves with a message -> job seeker submits proof of work -> employer verifies and pays (Simulated) -> the earning appears in the job seeker's Income page.
+
+The demo employer is `employer@microlaunch.local` unless `SEED_EMPLOYER_EMAIL` is set.

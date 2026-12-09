@@ -7,6 +7,10 @@ const fileSchema = new mongoose.Schema({
 const s = new mongoose.Schema({
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
     status: { type: String, enum: ['PENDING', 'APPROVED', 'REJECTED'], default: 'PENDING' },
+    documentType: { type: String, enum: ['PWD_ID', 'SENIOR_ID', 'SCHOOL_ID', 'OTHER'], default: 'OTHER' },
+    // What the automatic check found. autoVerified = approved by the system without an admin.
+    autoVerified: { type: Boolean, default: false },
+    ocr: { type: new mongoose.Schema({ ran: Boolean, confidence: Number, typeMatched: Boolean, nameMatched: Boolean, matchedTerms: [String], textSample: String, note: String }, { _id: false }), default: undefined },
     files: { type: [fileSchema], default: [] },
     rejectionReason: { type: String, default: '' },
     submittedAt: { type: Date, default: Date.now },

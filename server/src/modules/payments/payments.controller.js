@@ -1,19 +1,37 @@
 import crypto from 'crypto'
 import IncomeEntry from '../income/models/income-entry.model.js'
 import Transaction from '../transactions/models/transaction.model.js'
+import Application from '../applications/models/application.model.js'
+import SideHustle from '../sidehustles/models/side-hustle.model.js'
 import { createNotification } from '../notifications/notifications.controller.js'
 import { publicClientUrl } from '../../shared/utils/urls.js'
 import { capturePaypalOrder, retrievePaymongoLink, getPaypalOrder } from './gateway.js'
 
 export const peso = (n) => `\u20b1${Number(n).toLocaleString('en-PH')}`
 
+/**
+ * A confirmed payment: marks the transaction paid and records the worker's earnings automatically
+ * (one PLATFORM income entry per transaction, so a repeated webhook or status check can never double-count).
+ */
 export const markSuccess = async (t, rawResponse) => {
     t.status = 'SUCCESS'; t.simulatedGatewayResponse = rawResponse; t.completedAt = new Date(); await t.save()
-    if (t.incomeEntryId) await IncomeEntry.updateOne({ _id: t.incomeEntryId }, { $set: { payoutStatus: 'PAID' } })
-    await createNotification({ userId: t.userId, notificationType: 'PAYMENT', title: 'Payment confirmed', message: `Your payout of ${peso(t.amount)} (${t.referenceNumber}) was approved and paid.` })
+    let title = 'Side-hustle payment'
+    if (t.applicationId) {
+        const app = await Application.findById(t.applicationId).select('sideHustleId').lean()
+        const listing = app ? await SideHustle.findById(app.sideHustleId).select('title').lean() : null
+        if (listing) title = listing.title
+        const entry = await IncomeEntry.findOneAndUpdate(
+            { transactionId: t._id },
+            { $setOnInsert: { userId: t.userId, sideHustleId: app?.sideHustleId || null, title, amountEarned: t.amount, status: 'COMPLETED', payoutStatus: 'PAID', source: 'PLATFORM', applicationId: t.applicationId, transactionId: t._id, completedAt: new Date(), notes: `Paid by the employer (ref ${t.referenceNumber})` } },
+            { upsert: true, new: true }
+        )
+        if (!t.incomeEntryId && entry) { t.incomeEntryId = entry._id; await t.save() }
+    } else if (t.incomeEntryId) await IncomeEntry.updateOne({ _id: t.incomeEntryId }, { $set: { payoutStatus: 'PAID' } })
+    await createNotification({ userId: t.userId, notificationType: 'PAYMENT', title: 'Payment received', message: `The employer paid you ${peso(t.amount)} for "${title}" (${t.referenceNumber}). It was added to your Income Tracker automatically.` })
+    if (t.employerId) await createNotification({ userId: t.employerId, notificationType: 'PAYMENT', title: 'Payment confirmed', message: `Your payment of ${peso(t.amount)} for "${title}" (${t.referenceNumber}) was confirmed.` })
 }
 
-// Users never see the checkout link: the admin is the one who pays.
+// Job seekers never see the checkout link: the employer is the one who pays.
 export const forUser = (t) => { const o = t.toObject(); delete o.checkoutUrl; delete o.simulatedGatewayResponse; return o }
 
 /** Asks the payment provider (the source of truth) for the current state of a pending transaction and updates it. */
@@ -34,15 +52,15 @@ export const capturePaypal = async (req, res) => {
     const site = publicClientUrl()
     try {
         const orderId = req.query.token
-        if (!orderId) return res.redirect(`${site}/admin/payouts?paypal=cancel`)
+        if (!orderId) return res.redirect(`${site}/employer/payments?paypal=cancel`)
         const t = await Transaction.findOne({ gatewayReferenceId: String(orderId), provider: 'PAYPAL' })
-        if (!t) return res.redirect(`${site}/admin/payouts?paypal=cancel`)
+        if (!t) return res.redirect(`${site}/employer/payments?paypal=cancel`)
         if (t.status === 'PENDING') {
             const result = await capturePaypalOrder(orderId)
             if (result.status === 'SUCCESS') await markSuccess(t, result.rawResponse)
         }
-        return res.redirect(`${site}/admin/payouts?paypal=success&ref=${encodeURIComponent(t.referenceNumber)}`)
-    } catch (error) { console.error('[PayPal capture]', error?.response?.data || error.message); return res.redirect(`${site}/admin/payouts?paypal=cancel`) }
+        return res.redirect(`${site}/employer/payments?paypal=success&ref=${encodeURIComponent(t.referenceNumber)}`)
+    } catch (error) { console.error('[PayPal capture]', error?.response?.data || error.message); return res.redirect(`${site}/employer/payments?paypal=cancel`) }
 }
 
 /**
@@ -75,15 +93,26 @@ export const paymongoWebhook = async (req, res) => {
 
 export const verifyPayment = async (req, res) => {
     try {
-        const isAdmin = req.user.roleId?.name === 'ADMIN'
-        const t = await Transaction.findOne({ _id: req.params.id, ...(isAdmin ? {} : { userId: req.user._id }) })
+        const role = req.user.roleId?.name
+        const own = role === 'ADMIN' ? {} : role === 'EMPLOYER' ? { employerId: req.user._id } : { userId: req.user._id }
+        const t = await Transaction.findOne({ _id: req.params.id, ...own })
         if (!t) return res.status(404).json({ message: 'Transaction not found' })
         await refreshFromProvider(t)
-        return res.status(200).json({ properties: { transaction: forUser(t) } })
+        return res.status(200).json({ properties: { transaction: role === 'EMPLOYER' ? t.toObject() : forUser(t) } })
     } catch (error) { return res.status(500).json({ message: 'Could not verify payment: ' + (error?.response?.data?.errors?.[0]?.detail || error.message) }) }
 }
 
 export const listMyTransactions = async (req, res) => {
-    try { return res.status(200).json({ properties: { transactions: await Transaction.find({ userId: req.user._id }).select('-checkoutUrl -simulatedGatewayResponse').populate('incomeEntryId', 'title').sort({ createdAt: -1 }) } }) }
+    try { return res.status(200).json({ properties: { transactions: await Transaction.find({ userId: req.user._id }).select('-checkoutUrl -simulatedGatewayResponse').populate('incomeEntryId', 'title').populate({ path: 'applicationId', select: 'sideHustleId', populate: { path: 'sideHustleId', select: 'title' } }).sort({ createdAt: -1 }) } }) }
+    catch (error) { return res.status(500).json({ message: error.message }) }
+}
+
+export const listEmployerTransactions = async (req, res) => {
+    try { return res.status(200).json({ properties: { transactions: await Transaction.find({ employerId: req.user._id }).select('-simulatedGatewayResponse').populate('userId', 'name email').populate({ path: 'applicationId', select: 'sideHustleId', populate: { path: 'sideHustleId', select: 'title' } }).sort({ createdAt: -1 }) } }) }
+    catch (error) { return res.status(500).json({ message: error.message }) }
+}
+/** ADMIN: read-only monitoring of every payment. */
+export const listAllTransactions = async (_req, res) => {
+    try { return res.status(200).json({ properties: { transactions: await Transaction.find().select('-checkoutUrl -simulatedGatewayResponse').populate('userId', 'name email').populate('employerId', 'name email').populate({ path: 'applicationId', select: 'sideHustleId', populate: { path: 'sideHustleId', select: 'title' } }).sort({ createdAt: -1 }).limit(300) } }) }
     catch (error) { return res.status(500).json({ message: error.message }) }
 }

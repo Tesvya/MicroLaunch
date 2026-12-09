@@ -66,7 +66,7 @@ const AdminOverview = () => {
                 />
                 <StatCard
                     icon={LuClipboardList}
-                    label="Pending applications"
+                    label="Applications awaiting employers"
                     value={overview?.pendingApplications ?? 0}
                     tone={overview?.pendingApplications > 0 ? 'text-amber-500' : 'text-ink-900'}
                     to="/admin/applications"
@@ -92,9 +92,9 @@ const AdminOverview = () => {
             </div>
 
             {[
-                { count: overview?.pendingApplications, label: 'application', to: '/admin/applications' },
-                { count: overview?.pendingPayouts, label: 'payout request', to: '/admin/payouts' },
-                { count: overview?.pendingPwdVerifications, label: 'PWD verification', to: '/admin/pwd-verifications' }
+                { count: overview?.pendingEmployerVerifications, label: 'employer verification', to: '/admin/employers' },
+                { count: overview?.pendingPwdVerifications, label: 'ID that needs a manual check', to: '/admin/id-verification' },
+                { count: overview?.openDisputes, label: 'open dispute', to: '/admin/disputes' }
             ].filter((x) => x.count > 0).map((x) => (
                 <div key={x.to} className="rounded-2xl border border-amber-500/20 bg-amber-100/30 p-4">
                     <p className="text-sm font-medium text-amber-600">

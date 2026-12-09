@@ -1,0 +1,59 @@
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { toast } from 'sonner'
+import { LuExternalLink, LuRefreshCw, LuReceipt } from 'react-icons/lu'
+import { listEmployerPayments, checkPayment } from '../../../services/employer/employer.service'
+import { Card, Badge } from '../../../components/ui/Card'
+import { Button } from '../../../components/ui/Button'
+
+const peso = (n) => `₱${Number(n || 0).toLocaleString('en-PH')}`
+const STATUS = { PENDING: { label: 'Waiting for payment', tone: 'amber' }, SUCCESS: { label: 'Paid and confirmed', tone: 'success' }, FAILED: { label: 'Failed', tone: 'danger' }, REFUNDED: { label: 'Refunded', tone: 'neutral' } }
+
+const EmployerPayments = () => {
+  const [params, setParams] = useSearchParams()
+  const [rows, setRows] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [busyId, setBusyId] = useState(null)
+  const load = async () => { try { const r = await listEmployerPayments(); setRows(r.data?.properties?.transactions || []) } catch (e) { toast.error(e?.response?.data?.message || 'Could not load payments') } finally { setIsLoading(false) } }
+  useEffect(() => { load() }, [])
+  // PayPal sends the employer back here after checkout
+  useEffect(() => {
+    const result = params.get('paypal'); if (!result) return
+    toast[result === 'success' ? 'success' : 'error'](result === 'success' ? 'Returned from PayPal. The payment status is shown below.' : 'PayPal checkout was not completed')
+    setParams({}, { replace: true })
+  }, [])
+  const check = async (id) => {
+    setBusyId(id)
+    try { const r = await checkPayment(id); const ok = r.data?.properties?.transaction?.status === 'SUCCESS'; toast[ok ? 'success' : 'info'](ok ? 'Payment confirmed' : 'Still waiting at the payment provider'); await load() }
+    catch (e) { toast.error(e?.response?.data?.message || 'Could not check status') } finally { setBusyId(null) }
+  }
+  const total = rows.filter((t) => t.status === 'SUCCESS').reduce((s, t) => s + t.amount, 0)
+  return (
+    <div className="space-y-6">
+      <div><h1 className="text-2xl font-semibold text-ink-900">Payments</h1><p className="mt-1 text-sm text-ink-muted">Payments you started. The system tracks each one and confirms it. Total paid: <span className="font-medium text-success-600">{peso(total)}</span></p></div>
+      {isLoading ? <p className="text-sm text-ink-muted">Loading payments...</p> : rows.length === 0 ? (
+        <Card className="text-center"><LuReceipt className="mx-auto mb-3 h-8 w-8 text-ink-faint" /><p className="text-sm text-ink-muted">No payments yet. Verify a worker&rsquo;s finished work under Applicants &amp; Work, then pay them.</p></Card>
+      ) : <div className="space-y-3">{rows.map((t) => {
+        const st = STATUS[t.status] || { label: t.status, tone: 'neutral' }
+        return (
+          <Card key={t._id}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2"><p className="font-semibold tabular-nums text-ink-900">{peso(t.amount)}</p><Badge tone={st.tone}>{st.label}</Badge><Badge tone="neutral">{t.method.replace('MOCK_', 'Simulated ')}</Badge></div>
+                <p className="mt-1 text-sm text-ink-900">{t.userId?.name || 'Deleted user'} &middot; {t.applicationId?.sideHustleId?.title || 'Side-hustle'}</p>
+                <p className="mt-1 text-xs text-ink-muted">{t.referenceNumber} &middot; {new Date(t.createdAt).toLocaleString()}{t.completedAt ? ` · confirmed ${new Date(t.completedAt).toLocaleString()}` : ''}</p>
+              </div>
+              {t.status === 'PENDING' ? (
+                <div className="flex gap-2">
+                  {t.checkoutUrl ? <a href={t.checkoutUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-3 py-1.5 text-sm font-medium text-ink-900 hover:bg-amber-400"><LuExternalLink className="h-3.5 w-3.5" /> Pay now</a> : null}
+                  <Button size="sm" variant="ghost" className="border border-ink-faint/30" isLoading={busyId === t._id} onClick={() => check(t._id)}><LuRefreshCw className="h-3.5 w-3.5" /> Check status</Button>
+                </div>
+              ) : null}
+            </div>
+          </Card>
+        )
+      })}</div>}
+    </div>
+  )
+}
+export default EmployerPayments

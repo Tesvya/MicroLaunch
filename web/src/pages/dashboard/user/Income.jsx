@@ -3,7 +3,6 @@ import { toast } from 'sonner'
 import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Tooltip, CartesianGrid } from 'recharts'
 import { LuPlus, LuTrash2, LuCircleCheck, LuWallet, LuPencil, LuStar, LuBriefcase } from 'react-icons/lu'
 import { useIncomeStore } from '../../../store/user/income.store'
-import { useTransactionsStore } from '../../../store/user/transactions.store'
 import { useApplicationsStore } from '../../../store/user/applications.store'
 import { createRating } from '../../../services/user/ratings.service'
 import { Card, Badge } from '../../../components/ui/Card'
@@ -88,7 +87,7 @@ const AddEntryForm = ({ onAdd, onClose, approvedApplications }) => {
         </div>
       )}
 
-      {selectedApp ? null : <p className="text-xs text-ink-muted">Manual entries are for your own tracking. Payouts can only be requested for approved jobs.</p>}
+      {selectedApp ? null : <p className="text-xs text-ink-muted">Manual entries are for your own tracking. Money from your approved jobs is recorded here automatically when the employer&rsquo;s payment is confirmed.</p>}
       <Field label={selectedApp ? 'Title (pre-filled from listing)' : 'What did you work on?'}>
         <Input
           value={form.title}
@@ -198,55 +197,17 @@ const RatingForm = ({ entry, onClose, onSubmitted }) => {
   )
 }
 
-const PAYOUT_BADGE = {
-  REQUESTED: { tone: 'amber', label: 'Payout awaiting approval' },
-  PROCESSING: { tone: 'amber', label: 'Payout approved' },
-  PAID: { tone: 'success', label: 'Paid' },
-  REJECTED: { tone: 'danger', label: 'Payout not approved' }
-}
-const isLocked = (entry) => ['REQUESTED', 'PROCESSING', 'PAID'].includes(entry.payoutStatus)
-
-const PAY_METHODS = [
-  { value: 'GCASH', label: 'GCash', hint: 'via PayMongo' },
-  { value: 'MAYA', label: 'Maya', hint: 'via PayMongo' },
-  { value: 'PAYPAL', label: 'PayPal', hint: 'sandbox' },
-  { value: 'MOCK_GCASH', label: 'Simulated', hint: 'demo only, no real funds' }
-]
-
-const PayoutForm = ({ entry, onPay, onClose, isPaying }) => {
-  const [method, setMethod] = useState('MOCK_GCASH')
-  return (
-    <div className="space-y-3">
-      <p className="text-sm font-medium text-ink-900">Request payout for: <span className="text-ink-muted">{entry.title}</span> &middot; <span className="text-success-600">{peso(entry.amountEarned)}</span></p>
-      <p className="text-xs text-ink-muted">An admin will confirm the job was completed before this is paid. You can&rsquo;t edit the entry while it is being reviewed.</p>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {PAY_METHODS.map((m) => (
-          <button key={m.value} type="button" onClick={() => setMethod(m.value)}
-            className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-colors ${method === m.value ? 'border-amber-500 bg-amber-100/50' : 'border-ink-faint/30 hover:border-ink-900/40'}`}>
-            <span className="block font-medium text-ink-900">{m.label}</span>
-            <span className="block text-xs text-ink-muted">{m.hint}</span>
-          </button>
-        ))}
-      </div>
-      <div className="flex gap-2">
-        <Button size="sm" variant="accent" isLoading={isPaying} onClick={() => onPay(entry, method)}>Request payout</Button>
-        <Button size="sm" variant="ghost" onClick={onClose}>Cancel</Button>
-      </div>
-    </div>
-  )
-}
+// Entries the system recorded from a confirmed employer payment are final: they cannot be edited or deleted.
+const isLocked = (entry) => entry.source === 'PLATFORM' || ['REQUESTED', 'PROCESSING', 'PAID'].includes(entry.payoutStatus)
 
 const Income = () => {
   const { summary, entries, fetchSummary, fetchEntries, addEntry, removeEntry, editEntry } = useIncomeStore()
-  const { requestPayout } = useTransactionsStore()
   const { applications, fetchMyApplications } = useApplicationsStore()
   const [showForm, setShowForm] = useState(false)
   const [editingEntry, setEditingEntry] = useState(null)
   const [ratingEntry, setRatingEntry] = useState(null)
   const [ratedIds, setRatedIds] = useState(new Set())
   const [isLoading, setIsLoading] = useState(true)
-  const [payingId, setPayingId] = useState(null)
-  const [payoutEntry, setPayoutEntry] = useState(null)
 
   useEffect(() => {
     Promise.all([fetchSummary(), fetchEntries(), fetchMyApplications()]).finally(() => setIsLoading(false))
@@ -262,17 +223,6 @@ const Income = () => {
 
   const handleEdit = async (id, data) => {
     await editEntry(id, data); refreshSummary(); toast.success('Entry updated')
-  }
-
-  const handlePayout = async (entry, method) => {
-    setPayingId(entry._id)
-    try {
-      await requestPayout({ incomeEntryId: entry._id, method })
-      toast.success(`Payout of ${peso(entry.amountEarned)} requested. An admin will review it.`)
-      setPayoutEntry(null); setEditingEntry(null)
-      await fetchEntries()
-    } catch (error) { toast.error(error?.response?.data?.message || 'Could not request the payout') }
-    finally { setPayingId(null) }
   }
 
   if (isLoading) return <p className="text-sm text-ink-muted">Loading your income data...</p>
@@ -302,14 +252,14 @@ const Income = () => {
       {approvedApplications.length > 0 && !showForm ? (
         <div className="rounded-xl border border-success-600/20 bg-success-100/30 px-4 py-3">
           <p className="text-sm font-medium text-success-600">
-            You have {approvedApplications.length} approved job{approvedApplications.length > 1 ? 's' : ''} you can log income for.
+            You have {approvedApplications.length} approved job{approvedApplications.length > 1 ? 's' : ''}.
           </p>
-          <p className="mt-0.5 text-xs text-success-600/80">Click &ldquo;Add entry&rdquo; above and select from your approved opportunities.</p>
+          <p className="mt-0.5 text-xs text-success-600/80">Submit proof of finished work under My Applications. Once the employer verifies it and pays, your earnings appear here by themselves.</p>
         </div>
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card><p className="text-xs text-ink-muted">Total earned</p><p className="mt-1 text-2xl font-semibold tabular-nums text-ink-900">{peso(summary?.totalEarned)}</p></Card>
+        <Card><p className="text-xs text-ink-muted">Total earned</p><p className="mt-1 text-2xl font-semibold tabular-nums text-ink-900">{peso(summary?.totalEarned)}</p><p className="mt-1 text-xs text-ink-muted">{peso(summary?.platformEarned)} paid through MICROLAUNCH &middot; {peso(summary?.selfReportedEarned)} self-reported</p></Card>
         <Card><p className="text-xs text-ink-muted">This month</p><p className="mt-1 text-2xl font-semibold tabular-nums text-success-600">{peso(summary?.thisMonthEarned)}</p></Card>
         <Card><p className="text-xs text-ink-muted">Hours logged</p><p className="mt-1 text-2xl font-semibold tabular-nums text-ink-900">{summary?.totalHours || 0}</p></Card>
         <Card><p className="text-xs text-ink-muted">Completed gigs</p><p className="mt-1 text-2xl font-semibold tabular-nums text-ink-900">{summary?.completedCount || 0}</p></Card>
@@ -363,7 +313,7 @@ const Income = () => {
                     <Badge tone={entry.status === 'COMPLETED' ? 'success' : entry.status === 'CANCELLED' ? 'danger' : 'amber'}>
                       {entry.status.replace('_', ' ')}
                     </Badge>
-                    {PAYOUT_BADGE[entry.payoutStatus] ? <Badge tone={PAYOUT_BADGE[entry.payoutStatus].tone}>{PAYOUT_BADGE[entry.payoutStatus].label}</Badge> : null}
+                    {entry.source === 'PLATFORM' ? <Badge tone="success">Paid by employer &middot; recorded automatically</Badge> : <Badge tone="neutral">Self-reported</Badge>}
                     {isLocked(entry) ? null : <Button size="sm" variant="ghost" className="border border-ink-faint/30" onClick={() => { setEditingEntry(editingEntry?._id === entry._id ? null : entry); setRatingEntry(null) }}>
                       <LuPencil className="h-3.5 w-3.5" /> Edit
                     </Button>}
@@ -373,9 +323,6 @@ const Income = () => {
                       </Button>
                     ) : entry.status === 'COMPLETED' ? (
                       <>
-                        {entry.sideHustleId && !isLocked(entry) ? <Button size="sm" variant="ghost" className="border border-ink-faint/30" onClick={() => { setPayoutEntry(payoutEntry?._id === entry._id ? null : entry); setEditingEntry(null); setRatingEntry(null) }}>
-                          <LuWallet className="h-3.5 w-3.5" /> Request payout
-                        </Button> : null}
                         {!ratedIds.has(entry._id) ? (
                           <Button size="sm" variant="ghost" className="border border-amber-500/40 text-amber-500" onClick={() => { setRatingEntry(ratingEntry?._id === entry._id ? null : entry); setEditingEntry(null) }}>
                             <LuStar className="h-3.5 w-3.5" /> Rate
@@ -388,15 +335,9 @@ const Income = () => {
                     </button>}
                   </div>
                 </div>
-                {entry.payoutStatus === 'REJECTED' && entry.payoutRejectionReason ? <p className="mt-2 text-sm text-danger-600">Payout not approved: {entry.payoutRejectionReason}</p> : null}
                 {editingEntry?._id === entry._id ? (
                   <div className="mt-3 rounded-xl border border-ink-faint/20 bg-canvas p-4">
                     <EditEntryForm entry={entry} onSave={handleEdit} onClose={() => setEditingEntry(null)} />
-                  </div>
-                ) : null}
-                {payoutEntry?._id === entry._id ? (
-                  <div className="mt-3 rounded-xl border border-ink-faint/20 bg-canvas p-4">
-                    <PayoutForm entry={entry} isPaying={payingId === entry._id} onPay={handlePayout} onClose={() => setPayoutEntry(null)} />
                   </div>
                 ) : null}
                 {ratingEntry?._id === entry._id ? (

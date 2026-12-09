@@ -3,7 +3,7 @@ import { useForm, Controller } from 'react-hook-form'
 import { toast } from 'sonner'
 import { LuPlus, LuX } from 'react-icons/lu'
 import { useProfileStore } from '../../../store/user/profile.store'
-import { PwdProof } from '../../../components/dashboard/PwdProof'
+import { PwdProof, DOCUMENT_FOR_GROUP } from '../../../components/dashboard/PwdProof'
 import { Card } from '../../../components/ui/Card'
 import { Button } from '../../../components/ui/Button'
 import { Field, Input, Textarea, Select } from '../../../components/ui/Input'
@@ -24,17 +24,23 @@ const Profile = () => {
   const [isSaving, setIsSaving] = useState(false)
   const { register, control, handleSubmit, reset, watch, setValue } = useForm({ defaultValues: { bio:'',skills:[],interests:[],qualifications:'',experienceLevel:'NONE',weeklyAvailabilityHours:0,availableDays:[],preferredWorkMode:'ANY',userGroup:'OTHER',monthlyIncomeGoal:0,savingsGoal:0,location:'' } })
   const [proofFiles, setProofFiles] = useState([])
-  const isPwd = watch('userGroup') === 'PWD'
+  const group = watch('userGroup')
+  const [documentType, setDocumentType] = useState('OTHER')
+  const proofOpen = !pwdVerification || pwdVerification.status === 'REJECTED'
+  useEffect(() => { if (proofOpen) setDocumentType(DOCUMENT_FOR_GROUP[group] || 'OTHER') }, [group, proofOpen])
   const selectedDays = watch('availableDays')
   useEffect(() => { fetchProfile().then((r) => { const e = r.data?.properties?.profile; if (e) reset(e) }).finally(() => setIsLoading(false)) }, [])
   const toggleDay = (day) => setValue('availableDays', selectedDays.includes(day) ? selectedDays.filter((d) => d !== day) : [...selectedDays, day])
   const onSubmit = async (data) => {
+    const sendingProof = proofOpen && proofFiles.length > 0
     const needsProof = data.userGroup === 'PWD' && (!pwdVerification || pwdVerification.status === 'REJECTED')
-    if (needsProof && proofFiles.length === 0) { toast.error('Attach your PWD card or supporting documents first'); return }
+    if (needsProof && proofFiles.length === 0) { toast.error('Attach your PWD ID first'); return }
+    if (needsProof && documentType !== 'PWD_ID') { toast.error('To choose PWD, upload a PWD ID'); return }
     setIsSaving(true)
     try {
-      if (needsProof) { await submitProof(proofFiles); setProofFiles([]) }
-      await saveProfile({ ...data, weeklyAvailabilityHours: Number(data.weeklyAvailabilityHours)||0, monthlyIncomeGoal: Number(data.monthlyIncomeGoal)||0, savingsGoal: Number(data.savingsGoal)||0 }); toast.success(needsProof ? 'Profile saved. Your PWD proof was sent for review.' : 'Profile saved') }
+      let verified = false
+      if (sendingProof) { const r = await submitProof(proofFiles, documentType); verified = r.data?.properties?.pwdVerification?.status === 'APPROVED'; setProofFiles([]) }
+      await saveProfile({ ...data, weeklyAvailabilityHours: Number(data.weeklyAvailabilityHours)||0, monthlyIncomeGoal: Number(data.monthlyIncomeGoal)||0, savingsGoal: Number(data.savingsGoal)||0 }); toast.success(sendingProof ? (verified ? 'Profile saved. Your ID was verified automatically.' : 'Profile saved. Your ID was sent to an administrator to check.') : 'Profile saved') }
     catch (e) { toast.error(e?.response?.data?.message || 'Could not save profile') }
     finally { setIsSaving(false) }
   }
@@ -48,7 +54,7 @@ const Profile = () => {
           <Field label="Short bio"><Textarea placeholder="Tell us a bit about yourself" {...register('bio')} /></Field>
           <Field label="Qualifications"><Input placeholder="e.g. BS Information Technology" {...register('qualifications')} /></Field>
           <Field label="I am currently a..."><Select {...register('userGroup')}><option value="STUDENT">Student</option><option value="FREELANCER">Freelancer</option><option value="UNEMPLOYED">Unemployed / Job seeker</option><option value="PART_TIME_WORKER">Part-time worker</option><option value="SENIOR_CITIZEN">Senior citizen</option><option value="PWD">Person with Disability (PWD)</option><option value="OTHER">Other</option></Select></Field>
-          {isPwd ? <PwdProof verification={pwdVerification} files={proofFiles} onFiles={setProofFiles} /> : null}
+          <PwdProof verification={pwdVerification} files={proofFiles} onFiles={setProofFiles} documentType={documentType} onDocumentType={setDocumentType} />
           <Field label="Location"><Input placeholder="e.g. Cebu City" {...register('location')} /></Field>
         </Card>
         <Card className="space-y-4">

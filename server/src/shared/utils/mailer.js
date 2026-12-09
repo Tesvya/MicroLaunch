@@ -79,7 +79,7 @@ export const decisionEmail = ({ name, listingTitle, status, message, siteUrl }) 
     const approved = status === 'APPROVED'
     const subject = approved ? `Your application was approved: ${listingTitle}` : `Update on your application: ${listingTitle}`
     const intro = approved ? `Good news! Your application for "${listingTitle}" has been approved.` : `Thank you for applying to "${listingTitle}". Unfortunately your application was not approved this time.`
-    const label = approved ? 'Message from the admin' : 'Reason'
+    const label = approved ? 'Message from the employer' : 'Reason'
     const text = `Hi ${name},\n\n${intro}\n\n${message ? `${label}: ${message}\n\n` : ''}You can see the details any time under My Applications: ${siteUrl}/app/applications`
     const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#14213d">
 <h2 style="margin-bottom:4px">Hi ${escapeHtml(name)},</h2><p>${escapeHtml(intro)}</p>

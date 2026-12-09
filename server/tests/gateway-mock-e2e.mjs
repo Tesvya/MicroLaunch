@@ -34,28 +34,47 @@ const req = async (m, p, b, extra = {}) => { const r = await fetch(B + p, { meth
 const sign = (body, secret = SECRET) => { const t = Math.floor(Date.now() / 1000); return `t=${t},te=${crypto.createHmac('sha256', secret).update(`${t}.${body}`).digest('hex')},li=` }
 const hook = (linkId) => JSON.stringify({ data: { id: 'evt_1', type: 'event', attributes: { type: 'link.payment.paid', livemode: false, data: { id: linkId, type: 'link', attributes: {} } } } })
 
+const png = () => new Blob([Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)])])
 try {
-  const email = `gw${Date.now()}@example.com`
-  let r = await req('POST', '/auth/register', { name: 'GW Tester', email, password: 'Password123', confirmPassword: 'Password123' })
-  await req('POST', '/auth/verify-email', { token: new URL(r.data.properties.devVerificationUrl).searchParams.get('token') })
-  await req('POST', '/auth/login', { email, password: 'Password123' })
-  // Payouts now need an approved job, a user request, and an admin approval (which starts the gateway payment)
-  const userCookie = cookie; cookie = ''
-  await req('POST', '/auth/login', { email: 'admin@microlaunch.local', password: 'Admin12345!' }); const adminCookie = cookie
   const as = async (c, ...args) => { const prev = cookie; cookie = c; const out = await req(...args); cookie = prev; return out }
-  cookie = userCookie
-  const listing = (await as(adminCookie, 'POST', '/side-hustles', { title: 'GW Listing', description: 'gateway test', requiredSkills: ['x'], category: ['qa'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 1, payAmountMax: 2, openings: 3 })).data.properties.sideHustle
-  const gwApp = (await req('POST', '/applications', { sideHustleId: listing._id })).data.properties.application
-  await as(adminCookie, 'PATCH', `/applications/${gwApp._id}/status`, { applicationStatus: 'APPROVED' })
-  const initiate = async (method, amount = 1500) => {
-    const entry = (await req('POST', '/income/entries', { title: 'GW job', sideHustleId: listing._id, amountEarned: amount, status: 'COMPLETED' })).data.properties.entry
-    const q = await req('POST', '/payments/request', { incomeEntryId: entry._id, method })
-    return as(adminCookie, 'POST', `/payments/${q.data.properties.transaction._id}/approve`, { jobConfirmed: true })
+  const form = async (c, m, p, f) => { const r = await fetch(B + p, { method: m, headers: { Cookie: c }, body: f }); let data = null; try { data = await r.json() } catch { /* none */ } return { status: r.status, data } }
+  const signUp = async (label, accountType) => {
+    const prev = cookie
+    const email = `${label}${Date.now()}${Math.floor(Math.random() * 1e5)}@example.com`
+    cookie = ''
+    const reg = await req('POST', '/auth/register', { name: `${label} Tester`, email, password: 'Password123', confirmPassword: 'Password123', ...(accountType ? { accountType } : {}) })
+    await req('POST', '/auth/verify-email', { token: new URL(reg.data.properties.devVerificationUrl).searchParams.get('token') })
+    await req('POST', '/auth/login', { email, password: 'Password123' })
+    const c = cookie; cookie = prev; return c
   }
+  cookie = ''; await req('POST', '/auth/login', { email: 'admin@microlaunch.local', password: 'Admin12345!' }); const adminCookie = cookie; cookie = ''
+  // A verified employer who owns the listing, and a pool of verified workers
+  const employerCookie = await signUp('gwemp', 'EMPLOYER')
+  const bf = new FormData(); bf.append('businessName', 'GW Business'); bf.append('files', new Blob([Buffer.from('%PDF-1.4\n%%EOF')], { type: 'application/pdf' }), 'permit.pdf')
+  await form(employerCookie, 'POST', '/employers/me', bf)
+  const emp = (await as(adminCookie, 'GET', '/employers/admin/all?status=PENDING')).data.properties.employers.find((e) => e.businessName === 'GW Business')
+  await as(adminCookie, 'PATCH', `/employers/${emp._id}/decision`, { decision: 'APPROVED', reason: 'Gateway test employer.' })
+  const listing = (await as(employerCookie, 'POST', '/side-hustles', { title: 'GW Listing', description: 'gateway test', requiredSkills: ['x'], category: ['qa'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 1, payAmountMax: 2, openings: 50 })).data.properties.sideHustle
+  // One verified, approved, finished-and-verified job per payment (a job can only be paid once)
+  const finishedJob = async () => {
+    const wc = await signUp('gwworker')
+    const f = new FormData(); f.append('files', png(), 'id.png'); f.append('documentType', 'OTHER')
+    const idv = (await form(wc, 'POST', '/profile/pwd-verification', f)).data.properties.pwdVerification
+    await as(adminCookie, 'PATCH', `/profile/pwd-verification/${idv._id}/decision`, { decision: 'APPROVED' })
+    const a = (await as(wc, 'POST', '/applications', { sideHustleId: listing._id })).data.properties.application
+    await as(employerCookie, 'PATCH', `/applications/${a._id}/status`, { applicationStatus: 'APPROVED', decisionMessage: 'Welcome aboard, start whenever.' })
+    const w = new FormData(); w.append('note', 'Finished everything as agreed.')
+    await form(wc, 'POST', `/applications/${a._id}/submit-work`, w)
+    await as(employerCookie, 'PATCH', `/applications/${a._id}/review-work`, { decision: 'ACCEPT', message: 'Everything checks out, thank you.' })
+    return { app: a, workerCookie: wc }
+  }
+  const initiate = async (method, amount = 1500) => { const job = await finishedJob(); const out = await as(employerCookie, 'POST', '/payments/pay', { applicationId: job.app._id, method, amount }); out.job = job; return out }
+  cookie = employerCookie
+  let r
 
   console.log('PayMongo (GCash / Maya)')
   r = await initiate('GCASH'); const g1 = r.data?.properties?.transaction; const url1 = r.data?.properties?.checkoutUrl
-  check('GCash payout creates a PENDING PayMongo transaction', r.status === 200 && g1?.provider === 'PAYMONGO' && g1?.status === 'PENDING', JSON.stringify(r.data))
+  check('GCash payment creates a PENDING PayMongo transaction', r.status === 201 && g1?.provider === 'PAYMONGO' && g1?.status === 'PENDING', JSON.stringify(r.data))
   check('returns the provider checkout URL for redirect', url1 === `https://pm.test/checkout/${g1?.gatewayReferenceId}`, url1)
   check('amount sent in centavos (PHP 1500 -> 150000)', state.links[g1.gatewayReferenceId]?.amount === 150000)
   r = await req('POST', `/payments/${g1._id}/verify`)
@@ -63,8 +82,9 @@ try {
   await fetch(`http://127.0.0.1:${MOCK}/__pay/${g1.gatewayReferenceId}`, { method: 'POST' })
   r = await req('POST', `/payments/${g1._id}/verify`)
   check('verify after the customer pays -> SUCCESS', r.data?.properties?.transaction?.status === 'SUCCESS', JSON.stringify(r.data))
-  r = await req('GET', '/notifications'); check('payment confirmation notification sent', r.data?.properties?.notifications?.some((n) => n.title === 'Payment confirmed'))
-  r = await initiate('MAYA', 800); check('Maya payout also goes through PayMongo', r.data?.properties?.transaction?.provider === 'PAYMONGO' && r.data?.properties?.transaction?.method === 'MAYA')
+  r = await req('GET', '/notifications'); check('payment confirmation notification sent to the employer', r.data?.properties?.notifications?.some((n) => n.title === 'Payment confirmed'))
+  { const g1job = (await mongoose.connection.collection('incomeentries').findOne({ transactionId: new mongoose.Types.ObjectId(g1._id) })); check('the worker\'s earning was recorded automatically once PayMongo confirmed it', g1job?.source === 'PLATFORM' && g1job.amountEarned === 1500 && g1job.payoutStatus === 'PAID', JSON.stringify(g1job)) }
+  r = await initiate('MAYA', 800); check('Maya payment also goes through PayMongo', r.data?.properties?.transaction?.provider === 'PAYMONGO' && r.data?.properties?.transaction?.method === 'MAYA')
 
   console.log('PayMongo webhook')
   r = await initiate('GCASH', 900); const g2 = r.data.properties.transaction
@@ -87,22 +107,22 @@ try {
 
   console.log('PayPal')
   r = await initiate('PAYPAL', 1200); const p1 = r.data.properties.transaction
-  check('PayPal payout creates a PENDING order + approval URL', r.status === 200 && p1.provider === 'PAYPAL' && p1.status === 'PENDING' && r.data.properties.checkoutUrl?.startsWith('https://pp.test/approve/'))
+  check('PayPal payment creates a PENDING order + approval URL', r.status === 201 && p1.provider === 'PAYPAL' && p1.status === 'PENDING' && r.data.properties.checkoutUrl?.startsWith('https://pp.test/approve/'))
   check('PayPal return_url points at OUR capture endpoint (the bug I fixed)', state.orders[p1.gatewayReferenceId].ctx.return_url === `http://localhost:${APP}/api/v1/payments/paypal/capture`, state.orders[p1.gatewayReferenceId].ctx.return_url)
-  check('PayPal cancel_url points at the site cancel page', state.orders[p1.gatewayReferenceId].ctx.cancel_url === 'http://localhost:5173/admin/payouts?paypal=cancel')
+  check('PayPal cancel_url points at the site cancel page', state.orders[p1.gatewayReferenceId].ctx.cancel_url === 'http://localhost:5173/employer/payments?paypal=cancel')
   state.orders[p1.gatewayReferenceId].status = 'APPROVED'
   r = await req('GET', `/payments/paypal/capture?token=${p1.gatewayReferenceId}&PayerID=X`)
-  check('capture endpoint redirects the buyer back to the success page', r.status === 302 && r.headers.get('location') === `http://localhost:5173/admin/payouts?paypal=success&ref=${p1.referenceNumber}`, r.headers.get('location'))
+  check('capture endpoint redirects the buyer back to the success page', r.status === 302 && r.headers.get('location') === `http://localhost:5173/employer/payments?paypal=success&ref=${p1.referenceNumber}`, r.headers.get('location'))
   check('...and the order was captured exactly once -> SUCCESS', state.orders[p1.gatewayReferenceId].captures === 1 && (await mongoose.connection.collection('transactions').findOne({ referenceNumber: p1.referenceNumber })).status === 'SUCCESS')
   await req('GET', `/payments/paypal/capture?token=${p1.gatewayReferenceId}`)
   check('replaying the capture URL does not double-capture', state.orders[p1.gatewayReferenceId].captures === 1)
   r = await req('GET', '/payments/paypal/capture?token=NOPE')
-  check('unknown order token redirects to the cancel page', r.status === 302 && r.headers.get('location')?.endsWith('/admin/payouts?paypal=cancel'))
+  check('unknown order token redirects to the cancel page', r.status === 302 && r.headers.get('location')?.endsWith('/employer/payments?paypal=cancel'))
   r = await initiate('PAYPAL', 400); const p2 = r.data.properties.transaction
   state.orders[p2.gatewayReferenceId].status = 'APPROVED'
   r = await req('POST', `/payments/${p2._id}/verify`)
   check('"Check status" captures an approved PayPal order', r.data?.properties?.transaction?.status === 'SUCCESS')
-  r = await req('GET', '/payments/me'); check('transactions history lists exactly the 6 payments made (GCash x3, Maya, PayPal x2)', r.data?.properties?.transactions?.length === 6, `count=${r.data?.properties?.transactions?.length}`)
+  r = await req('GET', '/payments/employer/me'); check('the employer\'s payment history lists exactly the 6 payments made (GCash x3, Maya, PayPal x2)', r.data?.properties?.transactions?.length === 6, `count=${r.data?.properties?.transactions?.length}`)
 } catch (e) { fail++; console.log('  FAIL  test crashed:', e) }
 
 console.log(`\n=== Gateways (mock): ${pass} passed, ${fail} failed ===`)

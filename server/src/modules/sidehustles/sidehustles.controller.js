@@ -1,22 +1,91 @@
+import mongoose from 'mongoose'
 import SideHustle from './models/side-hustle.model.js'
 import { logActivity } from '../activitylogs/activitylogs.controller.js'
+import { createNotification } from '../notifications/notifications.controller.js'
 import { withFilledCounts } from '../applications/filledCounts.js'
+import Application from '../applications/models/application.model.js'
 const norm = (arr) => (arr||[]).map((s)=>String(s).trim().toLowerCase()).filter(Boolean)
+const OWNER_EDITABLE = ['ACTIVE', 'CLOSED', 'DRAFT'] // SUSPENDED can only be changed by an admin
+const clip = (v) => String(v ?? '').trim()
+
+// ── EMPLOYER (verified, owner only) ──────────────────────────────────────────
+
 export const createSideHustle = async (req, res) => {
-    try { const p = req.validatedData.body; const s = await SideHustle.create({ ...p, requiredSkills: norm(p.requiredSkills), category: norm(p.category), postedByAdminId: req.user._id }); await logActivity({ adminId: req.user._id, activity: `Created listing: "${s.title}"`, module: 'LISTINGS' }); return res.status(201).json({ message: 'Side-hustle listing created', properties: { sideHustle: s } }) }
-    catch (error) { return res.status(500).json({ message: error.message }) }
+    try {
+        const p = req.validatedData.body
+        const s = await SideHustle.create({ ...p, requiredSkills: norm(p.requiredSkills), category: norm(p.category), employerId: req.user._id })
+        await logActivity({ adminId: req.user._id, activity: `Employer posted listing: "${s.title}"`, module: 'LISTINGS' })
+        return res.status(201).json({ message: 'Side-hustle listing created', properties: { sideHustle: s } })
+    } catch (error) { return res.status(500).json({ message: error.message }) }
 }
 export const updateSideHustle = async (req, res) => {
-    try { const { id } = req.params; const p = req.validatedData.body; const upd = { ...p, updatedAt: new Date() }; if (p.requiredSkills) upd.requiredSkills = norm(p.requiredSkills); if (p.category) upd.category = norm(p.category); const s = await SideHustle.findByIdAndUpdate(id, { $set: upd }, { new: true }); if (!s) return res.status(404).json({ message: 'Not found' }); await logActivity({ adminId: req.user._id, activity: `Updated listing: "${s.title}"`, module: 'LISTINGS' }); return res.status(200).json({ message: 'Updated', properties: { sideHustle: s } }) }
-    catch (error) { return res.status(500).json({ message: error.message }) }
+    try {
+        const { id } = req.params; const p = req.validatedData.body
+        const current = await SideHustle.findOne({ _id: id, employerId: req.user._id }).select('status')
+        if (!current) return res.status(404).json({ message: 'Not found' }) // also hides other employers' listings
+        if (current.status === 'SUSPENDED') return res.status(403).json({ message: 'This listing was suspended by an administrator. Contact support to have it reviewed.' })
+        if (p.status && !OWNER_EDITABLE.includes(p.status)) return res.status(400).json({ message: 'Invalid status' })
+        const upd = { ...p, updatedAt: new Date() }; if (p.requiredSkills) upd.requiredSkills = norm(p.requiredSkills); if (p.category) upd.category = norm(p.category)
+        await SideHustle.updateOne({ _id: id, employerId: req.user._id }, { $set: upd })
+        const s = await SideHustle.findById(id)
+        await logActivity({ adminId: req.user._id, activity: `Employer updated listing: "${s.title}"`, module: 'LISTINGS' })
+        return res.status(200).json({ message: 'Updated', properties: { sideHustle: s } })
+    } catch (error) { return res.status(500).json({ message: error.message }) }
 }
 export const deleteSideHustle = async (req, res) => {
-    try { const s = await SideHustle.findByIdAndDelete(req.params.id); if (!s) return res.status(404).json({ message: 'Not found' }); await logActivity({ adminId: req.user._id, activity: `Deleted listing: "${s.title}"`, module: 'LISTINGS' }); return res.status(200).json({ message: 'Deleted' }) }
+    try {
+        const s = await SideHustle.findOne({ _id: req.params.id, employerId: req.user._id }).select('title')
+        if (!s) return res.status(404).json({ message: 'Not found' })
+        // Hired workers are paid through their listing, so it cannot disappear while they still have work with it
+        if (await Application.exists({ sideHustleId: s._id, applicationStatus: { $in: ['APPROVED', 'SUBMITTED', 'COMPLETED'] } })) return res.status(409).json({ message: 'This listing has hired workers. Close it instead of deleting it, so you can still review their work and pay them.' })
+        await SideHustle.deleteOne({ _id: s._id, employerId: req.user._id })
+        await logActivity({ adminId: req.user._id, activity: `Employer deleted listing: "${s.title}"`, module: 'LISTINGS' })
+        return res.status(200).json({ message: 'Deleted' })
+    } catch (error) { return res.status(500).json({ message: error.message }) }
+}
+export const listMySideHustles = async (req, res) => {
+    try { return res.status(200).json({ properties: { sideHustles: await withFilledCounts(await SideHustle.find({ employerId: req.user._id }).sort({ createdAt: -1 }).lean()) } }) }
     catch (error) { return res.status(500).json({ message: error.message }) }
 }
-export const listSideHustlesAdmin = async (_req, res) => { try { return res.status(200).json({ properties: { sideHustles: await withFilledCounts(await SideHustle.find().sort({ createdAt: -1 }).lean()) } }) } catch (error) { return res.status(500).json({ message: error.message }) } }
+
+// ── ADMIN (moderation and monitoring only) ───────────────────────────────────
+
+export const listSideHustlesAdmin = async (_req, res) => {
+    try { return res.status(200).json({ properties: { sideHustles: await withFilledCounts(await SideHustle.find().populate('employerId', 'name email').sort({ createdAt: -1 }).lean()) } }) }
+    catch (error) { return res.status(500).json({ message: error.message }) }
+}
+/** Suspends a listing that looks fraudulent or exploitative (reason required), or restores one after review. */
+export const moderateSideHustle = async (req, res) => {
+    try {
+        const action = req.body.action
+        const reason = clip(req.body.reason).slice(0, 500)
+        if (!['SUSPEND', 'RESTORE'].includes(action)) return res.status(400).json({ message: 'Invalid action' })
+        if (reason.length < 10) return res.status(400).json({ message: 'Please give a reason (at least 10 characters).' })
+        const s = await SideHustle.findById(req.params.id)
+        if (!s) return res.status(404).json({ message: 'Not found' })
+        if (action === 'SUSPEND') { if (s.status === 'SUSPENDED') return res.status(409).json({ message: 'Already suspended' }); s.status = 'SUSPENDED'; s.moderation = { reason, by: req.user._id, at: new Date() } }
+        else { if (s.status !== 'SUSPENDED') return res.status(409).json({ message: 'This listing is not suspended' }); s.status = 'ACTIVE'; s.moderation = undefined }
+        s.updatedAt = new Date(); await s.save()
+        if (s.employerId) await createNotification({ userId: s.employerId, notificationType: 'SYSTEM', title: action === 'SUSPEND' ? 'Listing suspended' : 'Listing restored', message: action === 'SUSPEND' ? `Your listing "${s.title}" was suspended by an administrator. Reason: ${reason}` : `Your listing "${s.title}" was reviewed and restored. Note: ${reason}` })
+        await logActivity({ adminId: req.user._id, activity: `${action === 'SUSPEND' ? 'Suspended' : 'Restored'} listing: "${s.title}"`, module: 'LISTINGS' })
+        return res.status(200).json({ message: action === 'SUSPEND' ? 'Listing suspended' : 'Listing restored', properties: { sideHustle: s } })
+    } catch (error) { return res.status(500).json({ message: error.message }) }
+}
+
+// ── JOB SEEKERS ──────────────────────────────────────────────────────────────
+
 export const listActiveSideHustles = async (req, res) => {
-    try { const { category, search } = req.query; const filter = { status: 'ACTIVE' }; if (category) filter.category = String(category).toLowerCase(); if (search) filter.title = { $regex: String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }; return res.status(200).json({ properties: { sideHustles: await withFilledCounts(await SideHustle.find(filter).sort({ createdAt: -1 }).lean()) } }) }
+    try { const { category, search } = req.query; const filter = { status: 'ACTIVE' }; if (category) filter.category = String(category).toLowerCase(); if (search) filter.title = { $regex: String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }; return res.status(200).json({ properties: { sideHustles: await withFilledCounts(await SideHustle.find(filter).populate('employerId', 'name').sort({ createdAt: -1 }).lean()) } }) }
     catch (error) { return res.status(500).json({ message: error.message }) }
 }
-export const getSideHustleById = async (req, res) => { try { const s = await SideHustle.findById(req.params.id).lean(); if (!s) return res.status(404).json({ message: 'Not found' }); return res.status(200).json({ properties: { sideHustle: (await withFilledCounts([s]))[0] } }) } catch (error) { return res.status(500).json({ message: error.message }) } }
+export const getSideHustleById = async (req, res) => {
+    try {
+        const s = await SideHustle.findById(req.params.id).populate('employerId', 'name').lean()
+        if (!s) return res.status(404).json({ message: 'Not found' })
+        const role = req.user.roleId?.name
+        // Job seekers only see live listings. Owners and admins can see their own / any listing in any state.
+        if (role === 'USER' && s.status === 'DRAFT') return res.status(404).json({ message: 'Not found' })
+        if (role === 'EMPLOYER' && String(s.employerId?._id) !== String(req.user._id)) return res.status(404).json({ message: 'Not found' })
+        return res.status(200).json({ properties: { sideHustle: (await withFilledCounts([s]))[0] } })
+    } catch (error) { return res.status(500).json({ message: error.message }) }
+}

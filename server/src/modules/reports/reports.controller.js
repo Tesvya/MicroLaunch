@@ -3,6 +3,7 @@ import User from '../auth/models/user.model.js'
 import Application from '../applications/models/application.model.js'
 import IncomeEntry from '../income/models/income-entry.model.js'
 import Transaction from '../transactions/models/transaction.model.js'
+import EmployerProfile from '../employers/models/employer-profile.model.js'
 import Rating from '../ratings/models/rating.model.js'
 import RecommendationLog from '../recommendations/models/recommendation-log.model.js'
 import { logActivity } from '../activitylogs/activitylogs.controller.js'
@@ -12,8 +13,8 @@ export const generateReport=async(req,res)=>{
         const{reportType,reportPeriod='ALL_TIME',dateFrom,dateTo}=req.body
         const df=buildDateFilter(reportPeriod,dateFrom,dateTo);const cf=df?{createdAt:df}:{}
         let summary={}
-        if(reportType==='USERS'){const t=await User.countDocuments();summary={totalUsers:t,activeUsers:await User.countDocuments({isActive:true}),withProfile:await User.countDocuments({hasCompletedProfile:true}),suspended:t-await User.countDocuments({isActive:true})}}
-        else if(reportType==='APPLICATIONS'){const t=await Application.countDocuments(cf);summary={total:t,pending:await Application.countDocuments({...cf,applicationStatus:'PENDING'}),approved:await Application.countDocuments({...cf,applicationStatus:'APPROVED'}),rejected:await Application.countDocuments({...cf,applicationStatus:'REJECTED'}),completed:await Application.countDocuments({...cf,applicationStatus:'COMPLETED'})}}
+        if(reportType==='USERS'){const t=await User.countDocuments();summary={totalUsers:t,activeUsers:await User.countDocuments({isActive:true}),employers:await EmployerProfile.countDocuments(),verifiedEmployers:await EmployerProfile.countDocuments({verificationStatus:'APPROVED'}),withProfile:await User.countDocuments({hasCompletedProfile:true}),suspended:t-await User.countDocuments({isActive:true})}}
+        else if(reportType==='APPLICATIONS'){const t=await Application.countDocuments(cf);summary={total:t,pending:await Application.countDocuments({...cf,applicationStatus:'PENDING'}),approved:await Application.countDocuments({...cf,applicationStatus:'APPROVED'}),submitted:await Application.countDocuments({...cf,applicationStatus:'SUBMITTED'}),rejected:await Application.countDocuments({...cf,applicationStatus:'REJECTED'}),completed:await Application.countDocuments({...cf,applicationStatus:'COMPLETED'})}}
         else if(reportType==='FINANCIAL'){const ia=await IncomeEntry.aggregate([{$match:{status:'COMPLETED',...cf}},{$group:{_id:null,totalEarned:{$sum:'$amountEarned'},totalHours:{$sum:'$hoursSpent'},count:{$sum:1}}}]);const ta=await Transaction.aggregate([{$match:{status:'SUCCESS',...cf}},{$group:{_id:null,total:{$sum:'$amount'},count:{$sum:1}}}]);summary={totalIncomeEarned:ia[0]?.totalEarned||0,totalHoursLogged:ia[0]?.totalHours||0,completedGigs:ia[0]?.count||0,totalTransacted:ta[0]?.total||0,successfulTransactions:ta[0]?.count||0}}
         else if(reportType==='FEEDBACK'){const ra=await Rating.aggregate([{$match:cf},{$group:{_id:null,sumStars:{$sum:'$stars'},total:{$sum:1}}}]);summary={totalRatings:ra[0]?.total||0,averageStars:ra[0]?.total?Math.round((ra[0].sumStars/ra[0].total)*10)/10:0,accurateMatchCount:await Rating.countDocuments({...cf,wasAccurateMatch:true})}}
         else if(reportType==='RECOMMENDATIONS'){const t=await RecommendationLog.countDocuments(cf);const s=await RecommendationLog.countDocuments({...cf,userResponse:'SAVED'});const st=await RecommendationLog.countDocuments({...cf,userResponse:'STARTED'});summary={totalRecommendations:t,favorited:s,started:st,dismissed:await RecommendationLog.countDocuments({...cf,userResponse:'DISMISSED'}),engagementRate:t>0?Math.round(((s+st)/t)*100):0}}
