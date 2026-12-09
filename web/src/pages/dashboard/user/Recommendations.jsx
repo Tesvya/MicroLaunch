@@ -45,7 +45,11 @@ const Recommendations = () => {
       <div><h1 className="text-2xl font-semibold text-ink-900">Your Recommendations</h1><p className="mt-1 text-sm text-ink-muted">Ranked by how well each opportunity fits your profile &mdash; tap a card to see exactly why.</p></div>
       {isLoading ? <p className="text-sm text-ink-muted">Finding your best matches...</p>
         : errorMessage ? <Card><p className="text-sm text-ink-900">{errorMessage}</p><Link to="/app/profile" className="mt-3 inline-block"><Button variant="accent" size="sm">Complete your profile</Button></Link></Card>
-        : recommendations.length === 0 ? <Card><p className="text-sm text-ink-muted">No matches yet. Update your profile to widen your matches.</p></Card>
+        : recommendations.length === 0 ? <Card>
+            <p className="text-sm text-ink-900">No jobs match your skills yet.</p>
+            <p className="mt-1 text-sm text-ink-muted">We only recommend jobs where you have at least some of the skills the employer asks for, and that fit your hours and preferences well enough. Add more of your skills to your profile, or browse every open listing.</p>
+            <div className="mt-3 flex flex-wrap gap-2"><Link to="/app/profile"><Button variant="accent" size="sm">Update my skills</Button></Link><Link to="/app/explore"><Button variant="ghost" size="sm">Browse all listings</Button></Link></div>
+          </Card>
         : <div className="grid gap-4 lg:grid-cols-2">{recommendations.map((entry) => <RecommendationCard key={entry.sideHustle._id} entry={entry} onRespond={handleRespond} />)}</div>}
     </div>
   )
