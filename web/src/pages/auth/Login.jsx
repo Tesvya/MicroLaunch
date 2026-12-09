@@ -1,3 +1,4 @@
+import { roleHomeRoute } from '../../routes/ProtectedRoute.jsx'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -6,7 +7,6 @@ import { useAuthStore } from '../../store/auth/auth.store'
 import { Button } from '../../components/ui/Button'
 import { Field, Input } from '../../components/ui/Input'
 import { ResendVerification } from '../../components/auth/ResendVerification'
-const roleHomeRoute = (role) => { const r = (role||'').toUpperCase(); if (r==='ADMIN') return '/admin/dashboard'; if (r==='USER') return '/app/recommendations'; return '/login' }
 const Login = () => {
   const login = useAuthStore((s) => s.login)
   const navigate = useNavigate()
