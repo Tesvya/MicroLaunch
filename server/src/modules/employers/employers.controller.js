@@ -7,6 +7,7 @@ import { detectFileType, cleanFileName } from '../applications/fileTypes.js'
 import { attachmentHeader } from '../applications/applications.controller.js'
 
 const ALREADY = 'Your business is already verified or waiting for review.'
+export const isValidPhone = (v) => { const raw = String(v || '').trim(); if (!/^\+?[0-9\s\-()]+$/.test(raw)) return false; const d = raw.replace(/\D/g, ''); return /^(63|0)9\d{9}$/.test(d) || /^(63|0)[2-8]\d{7,9}$/.test(d) }
 const clip = (v, n) => String(v ?? '').trim().slice(0, n)
 
 export const getMyEmployerProfile = async (req, res) => {
@@ -30,6 +31,9 @@ export const submitEmployerProfile = async (req, res) => {
             checked.push({ userId, originalName, mimeType: type.mimeType, size: f.size, data: f.buffer })
         }
         if (await EmployerProfile.exists({ userId, verificationStatus: { $ne: 'REJECTED' } })) return res.status(409).json({ message: ALREADY })
+
+        // Philippine mobile (09XX XXX XXXX / +63 9XX XXX XXXX) or landline with area code; spaces, dashes and brackets are allowed
+        if (!isValidPhone(req.body.contactNumber)) return res.status(400).json({ message: 'Enter a valid contact number, for example 0917 123 4567 or +63 917 123 4567.' })
 
         const docs = await EmployerFile.insertMany(checked)
         newIds = docs.map((d) => d._id)

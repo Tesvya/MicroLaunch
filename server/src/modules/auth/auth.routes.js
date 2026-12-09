@@ -10,6 +10,6 @@ authRoutes.post('/verify-email', validateRequest(verifyEmailSchema), verifyEmail
 authRoutes.post('/resend-verification', validateRequest(resendVerificationSchema), resendVerification)
 authRoutes.post('/forgot-password', validateRequest(forgotPasswordSchema), forgotPassword)
 authRoutes.post('/reset-password', validateRequest(resetPasswordSchema), resetPassword)
-authRoutes.post('/logout', guard(['USER','ADMIN']), logout)
-authRoutes.get('/check-user', guard(['USER','ADMIN']), checkUser)
+authRoutes.post('/logout', guard(['USER','EMPLOYER','ADMIN']), logout)
+authRoutes.get('/check-user', guard(['USER','EMPLOYER','ADMIN']), checkUser)
 export default authRoutes

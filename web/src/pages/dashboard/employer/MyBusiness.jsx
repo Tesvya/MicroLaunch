@@ -55,7 +55,7 @@ const MyBusiness = () => {
           <Field label="Business or employer name"><Input value={form.businessName} disabled={!canEdit} onChange={(e) => setForm({ ...form, businessName: e.target.value })} required /></Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Type of business" hint="e.g. bakery, online shop"><Input value={form.businessType} disabled={!canEdit} onChange={(e) => setForm({ ...form, businessType: e.target.value })} /></Field>
-            <Field label="Contact number"><Input value={form.contactNumber} disabled={!canEdit} onChange={(e) => setForm({ ...form, contactNumber: e.target.value })} /></Field>
+            <Field label="Contact number"><Input value={form.contactNumber} disabled={!canEdit} inputMode="tel" maxLength={20} placeholder="0917 123 4567" onChange={(e) => setForm({ ...form, contactNumber: e.target.value.replace(/[^0-9+\s\-()]/g, '') })} /></Field>
           </div>
           <Field label="Address"><Input value={form.address} disabled={!canEdit} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
           <Field label="About your business"><Textarea rows={3} maxLength={600} value={form.description} disabled={!canEdit} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>

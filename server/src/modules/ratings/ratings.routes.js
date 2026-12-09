@@ -6,5 +6,5 @@ const r=express.Router()
 r.param('sideHustleId', objectIdParam)
 r.post('/',guard(['USER']),createRating)
 r.get('/me',guard(['USER']),listMyRatings)
-r.get('/side-hustle/:sideHustleId/summary',guard(['USER','ADMIN']),getSideHustleRatingsSummary)
+r.get('/side-hustle/:sideHustleId/summary',guard(['USER','EMPLOYER','ADMIN']),getSideHustleRatingsSummary)
 export default r
