@@ -2,6 +2,7 @@ import crypto from 'crypto'
 import mongoose from 'mongoose'
 import Application from '../applications/models/application.model.js'
 import Transaction from '../transactions/models/transaction.model.js'
+import PaymentLock from '../transactions/models/payment-lock.model.js'
 import { createNotification } from '../notifications/notifications.controller.js'
 import { logActivity } from '../activitylogs/activitylogs.controller.js'
 import { createPaymongoLink, createPaypalOrder } from './gateway.js'
@@ -36,10 +37,10 @@ export const payWorker = async (req, res) => {
         if (!app || !app.userId || String(app.sideHustleId?.employerId) !== String(req.user._id)) return res.status(404).json({ message: 'Application not found' })
         if (app.applicationStatus !== 'COMPLETED') return res.status(409).json({ message: 'Verify the worker\'s submitted work before paying. Only verified, completed work can be paid.' })
         if (await Transaction.exists({ applicationId: app._id, status: { $in: ACTIVE } })) return res.status(409).json({ message: 'This work was already paid or a payment is in progress.' })
-        // Atomic claim: only one request can start the payment, even if the employer double-clicks or uses two tabs
-        claimedAppId = app._id
-        const claim = await Application.updateOne({ _id: app._id, applicationStatus: 'COMPLETED', paymentClaim: null }, { $set: { paymentClaim: new Date() } })
-        if (!claim.modifiedCount) { claimedAppId = null; return res.status(409).json({ message: 'This work was already paid or a payment is in progress.' }) }
+        // The unique index on PaymentLock lets exactly one request through, even for simultaneous clicks or two open tabs
+        await PaymentLock.init()
+        try { await PaymentLock.create({ applicationId: app._id }); claimedAppId = app._id }
+        catch (e) { if (e?.code === 11000) return res.status(409).json({ message: 'This work was already paid or a payment is in progress.' }); throw e }
 
         const t = await Transaction.create({ userId: app.userId._id, employerId: req.user._id, applicationId: app._id, method, amount, referenceNumber: genRef(), status: 'PENDING' })
         txId = t._id
@@ -55,7 +56,7 @@ export const payWorker = async (req, res) => {
     } catch (error) {
         // A gateway failure leaves nothing half-created: the employer can simply try again
         if (txId) await Transaction.deleteOne({ _id: txId, status: 'PENDING' }).catch(() => {})
-        if (claimedAppId) await Application.updateOne({ _id: claimedAppId }, { $set: { paymentClaim: null } }).catch(() => {})
+        if (claimedAppId) await PaymentLock.deleteOne({ applicationId: claimedAppId }).catch(() => {})
         console.error('[Payments]', error?.response?.data || error.message)
         return res.status(error?.response ? 502 : 500).json({ message: error?.response ? 'Payment gateway error, nothing was charged: ' + error.message : error.message })
     }

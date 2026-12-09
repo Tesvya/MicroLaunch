@@ -38,7 +38,7 @@ const account = async (label, { accountType, name } = {}) => {
 const file = (name) => new Blob([fs.readFileSync(path.join(FIX, name))], { type: 'image/png' })
 const idForm = (name, documentType) => { const f = new FormData(); f.append('files', file(name), name); f.append('documentType', documentType); return f }
 const pdfBlob = () => new Blob([Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF')], { type: 'application/pdf' })
-const businessForm = (extra = {}) => { const f = new FormData(); f.append('businessName', extra.businessName ?? 'Test Bakery'); f.append('contactNumber', '0917 000 0000'); f.append('files', pdfBlob(), 'permit.pdf'); return f }
+const businessForm = (extra = {}) => { const f = new FormData(); f.append('businessName', extra.businessName ?? 'Test Bakery'); f.append('contactNumber', extra.contactNumber ?? '0917 000 0000'); f.append('files', pdfBlob(), 'permit.pdf'); return f }
 const profileBody = { skills: ['writing'], interests: ['writing'], experienceLevel: 'BEGINNER', weeklyAvailabilityHours: 10, availableDays: ['MON'], preferredWorkMode: 'REMOTE', userGroup: 'OTHER' }
 const listingBody = (title, extra = {}) => ({ title, description: 'employer flow listing', requiredSkills: ['writing'], category: ['writing'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 500, payAmountMax: 1000, estimatedWeeklyHours: 4, openings: 2, ...extra })
 const notes = async (c) => (await c.req('GET', '/notifications')).p.notifications
@@ -58,6 +58,7 @@ r = await emp.req('POST', '/side-hustles', listingBody('Too early'))
 check('01.3', 'an unverified employer cannot post a listing (403 EMPLOYER_NOT_VERIFIED)', r.status === 403 && r.data?.code === 'EMPLOYER_NOT_VERIFIED', JSON.stringify(r.data))
 r = await emp.req('POST', '/employers/me', (() => { const f = new FormData(); f.append('businessName', 'No file'); return f })())
 check('01.4', 'business details need proof of legitimacy (a document)', r.status === 400, r.status)
+for (const bad of ['abc123', '12345', '0917-abc-4567', '']) { r = await emp.req('POST', '/employers/me', businessForm({ contactNumber: bad })); check(`contact number "${bad}" is refused (400)`, r.status === 400 && /contact number/i.test(r.data?.message || ''), JSON.stringify(r.data)) }
 r = await emp.req('POST', '/employers/me', businessForm())
 check('01.5', 'business details with a document are accepted as PENDING', r.status === 201 && r.p.employer.verificationStatus === 'PENDING', JSON.stringify(r.data))
 const employerRecordId = r.p?.employer?._id

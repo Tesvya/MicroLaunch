@@ -50,7 +50,7 @@ try {
   cookie = ''; await req('POST', '/auth/login', { email: 'admin@microlaunch.local', password: 'Admin12345!' }); const adminCookie = cookie; cookie = ''
   // A verified employer who owns the listing, and a pool of verified workers
   const employerCookie = await signUp('gwemp', 'EMPLOYER')
-  const bf = new FormData(); bf.append('businessName', 'GW Business'); bf.append('files', new Blob([Buffer.from('%PDF-1.4\n%%EOF')], { type: 'application/pdf' }), 'permit.pdf')
+  const bf = new FormData(); bf.append('businessName', 'GW Business'); bf.append('contactNumber', '0917 000 0000'); bf.append('files', new Blob([Buffer.from('%PDF-1.4\n%%EOF')], { type: 'application/pdf' }), 'permit.pdf')
   await form(employerCookie, 'POST', '/employers/me', bf)
   const emp = (await as(adminCookie, 'GET', '/employers/admin/all?status=PENDING')).data.properties.employers.find((e) => e.businessName === 'GW Business')
   await as(adminCookie, 'PATCH', `/employers/${emp._id}/decision`, { decision: 'APPROVED', reason: 'Gateway test employer.' })

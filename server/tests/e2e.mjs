@@ -96,7 +96,7 @@ r = await admin.req('POST', '/auth/login', { email: 'admin@microlaunch.local', p
 await employer.req('POST', '/auth/login', { email: 'employer@microlaunch.local', password: 'Employer12345!' })
 const pngBytes = () => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 0)])
 // A job seeker must have an approved ID before applying. An OTHER document always goes to an admin, who approves it here.
-const verifyId = async (c) => { const f = new FormData(); f.append('documentType', 'OTHER'); f.append('files', new Blob([pngBytes()], { type: 'image/png' }), 'id.png'); const res = await fetch(BASE + '/profile/pwd-verification', { method: 'POST', headers: { Cookie: c.cookie }, body: f }); const d = await res.json(); await admin.req('PATCH', `/profile/pwd-verification/${d.properties.pwdVerification._id}/decision`, { decision: 'APPROVED' }) }
+const verifyId = async (c) => { const f = new FormData(); f.append('documentType', 'OTHER'); f.append('files', new Blob([pngBytes()], { type: 'image/png' }), 'id.png'); const res = await fetch(BASE + '/profile/pwd-verification', { method: 'POST', headers: { Cookie: c.cookie }, body: f }); const d = await res.json(); if (!d.properties) console.log('VERIFYID', res.status, JSON.stringify(d)); await admin.req('PATCH', `/profile/pwd-verification/${d.properties?.pwdVerification?._id}/decision`, { decision: 'APPROVED' }) }
 const OK_MSG = 'Welcome aboard, we will send the details soon.'
 check('admin login', r.status === 200 && r.data?.properties?.user?.role === 'ADMIN', JSON.stringify(r.data))
 r = await user.req('GET', '/admin/overview')
@@ -128,7 +128,7 @@ await verifyId(user)
 check('profile persisted (savingsGoal + qualifications)', r.data?.properties?.profile?.savingsGoal === 1000 && r.data?.properties?.profile?.qualifications === 'BSIT')
 
 // ---- RECOMMENDATIONS ----
-r = await user.req('GET', '/recommendations/me')
+r = await user.req('GET', '/recommendations/me?minScore=0&limit=100') // full list: the default view hides weak matches (checked below)
 const recs = r.data?.properties?.recommendations || []
 check('recommendations returned', r.status === 200 && recs.length > 0, JSON.stringify(r.data)?.slice(0, 200))
 check('top match is the writing job', recs[0]?.sideHustle?.title?.includes('Content Writer'), recs[0]?.sideHustle?.title)
@@ -138,6 +138,16 @@ check('ML model loaded (rfConfidence is a number)', typeof recs[0]?.breakdown?.m
 const rfValues = new Set(recs.map((x) => x.breakdown?.mlComponent?.rfConfidence))
 check('ML confidence is a vote share 0-100 (not hardcoded 72/28)', recs.every((x)=>{const v=x.breakdown?.mlComponent?.rfConfidence;return v>=0&&v<=100}) && ![...rfValues].every((v)=>v===72||v===28), `values=${[...rfValues]}`)
 check('ML confidence varies across listings (not constant)', rfValues.size > 1, `values=${[...rfValues]}`)
+{
+  const shown = (await user.req('GET', '/recommendations/me')).data?.properties?.recommendations || []
+  check('the default view recommends only jobs where some required skill matches', shown.length > 0 && shown.every((x) => (x.breakdown?.skills?.ratio ?? 0) > 0), shown.filter((x) => !(x.breakdown?.skills?.ratio > 0)).map((x) => x.sideHustle.title).join())
+  check('the default view only includes scores of 40 or more', shown.every((x) => x.score >= 40))
+  const all = recs
+  const zero = all.filter((x) => x.breakdown?.skills?.ratio === 0)
+  check('jobs with no skill match exist when the cutoff is lifted, and score at most 40', zero.length > 0 && zero.every((x) => x.score <= 40 && x.breakdown.skillGate?.multiplier === 0.4), JSON.stringify(zero.map((x) => [x.sideHustle.title, x.score])))
+  const full = all.find((x) => x.breakdown?.skills?.ratio === 1)
+  check('a full skill match is not reduced (multiplier 1)', !full || full.breakdown.skillGate?.multiplier === 1)
+}
 const target = recs[0].sideHustle
 r = await user.req('POST', `/recommendations/${target._id}/respond`, { response: 'SAVED' })
 check('save a recommendation', r.status === 200)

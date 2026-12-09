@@ -32,7 +32,6 @@ export const submitEmployerProfile = async (req, res) => {
         }
         if (await EmployerProfile.exists({ userId, verificationStatus: { $ne: 'REJECTED' } })) return res.status(409).json({ message: ALREADY })
 
-        // Philippine mobile (09XX XXX XXXX / +63 9XX XXX XXXX) or landline with area code; spaces, dashes and brackets are allowed
         if (!isValidPhone(req.body.contactNumber)) return res.status(400).json({ message: 'Enter a valid contact number, for example 0917 123 4567 or +63 917 123 4567.' })
 
         const docs = await EmployerFile.insertMany(checked)

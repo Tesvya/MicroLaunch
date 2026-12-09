@@ -24,8 +24,6 @@ const s = new mongoose.Schema({
     // Proof of completed work (APPROVED -> SUBMITTED) and the employer's verdict on it (SUBMITTED -> COMPLETED, or back to APPROVED with changes requested).
     submission: { type: submissionSchema, default: undefined },
     reviewNote: { type: String, default: '' },
-    // Set atomically when an employer starts paying this work, so two clicks (or two tabs) can never pay it twice.
-    paymentClaim: { type: Date, default: null },
     applicationDate: { type: Date, default: Date.now },
     updatedAt: { type: Date, default: null }
 })

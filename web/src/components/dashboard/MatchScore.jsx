@@ -35,6 +35,11 @@ export const MatchScoreBreakdown = ({ breakdown }) => {
                     </div>
                 )
             })}
+            {breakdown.skillGate && breakdown.skillGate.multiplier < 1 && (
+                <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-ink-900">
+                    <span className="font-medium">Skills adjustment:</span> {breakdown.skillGate.detail} (before adjustment: {breakdown.skillGate.scoreBeforeGate}%).
+                </p>
+            )}
         </div>
     )
 }
