@@ -96,7 +96,7 @@ r = await admin.req('POST', '/auth/login', { email: 'admin@microlaunch.local', p
 await employer.req('POST', '/auth/login', { email: 'employer@microlaunch.local', password: 'Employer12345!' })
 const pngBytes = () => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 0)])
 // A job seeker must have an approved ID before applying. An OTHER document always goes to an admin, who approves it here.
-const verifyId = async (c) => { const f = new FormData(); f.append('documentType', 'OTHER'); f.append('files', new Blob([pngBytes()], { type: 'image/png' }), 'id.png'); const res = await fetch(BASE + '/profile/pwd-verification', { method: 'POST', headers: { Cookie: c.cookie }, body: f }); const d = await res.json(); if (!d.properties) console.log('VERIFYID', res.status, JSON.stringify(d)); await admin.req('PATCH', `/profile/pwd-verification/${d.properties?.pwdVerification?._id}/decision`, { decision: 'APPROVED' }) }
+const verifyId = async (c) => { const f = new FormData(); f.append('documentType', 'OTHER'); f.append('files', new Blob([pngBytes()], { type: 'image/png' }), 'id.png'); const res = await fetch(BASE + '/profile/pwd-verification', { method: 'POST', headers: { Cookie: c.cookie }, body: f }); const d = await res.json(); await admin.req('PATCH', `/profile/pwd-verification/${d.properties.pwdVerification._id}/decision`, { decision: 'APPROVED' }) }
 const OK_MSG = 'Welcome aboard, we will send the details soon.'
 check('admin login', r.status === 200 && r.data?.properties?.user?.role === 'ADMIN', JSON.stringify(r.data))
 r = await user.req('GET', '/admin/overview')

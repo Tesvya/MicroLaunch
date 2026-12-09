@@ -17,7 +17,8 @@
     "smoke": "node tests/deploy-smoke.mjs",
     "migrate:employer-flow": "node src/migrations/migrate-employer-flow.js",
     "seed:test": "node scripts/with-test-db.mjs npm run seed:all",
-    "dev:test": "node scripts/with-test-db.mjs npm run dev"
+    "dev:test": "node scripts/with-test-db.mjs npm run dev",
+    "reset:employer:test": "node scripts/with-test-db.mjs node scripts/reset-demo-employer.mjs"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "^1.0.0",

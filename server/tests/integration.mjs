@@ -88,7 +88,7 @@ try {
   }
 
   section('IT-08 Password reset <-> Email <-> Sessions')
-  if (process.env.SKIP_IT08) console.log('  (skipped: SKIP_IT08 is set; FerretDB cannot run this atomic update)'); else {
+  {
     const u = await newUser('reset'); const other = client()
     await other.req('POST', '/auth/login', { email: u.email, password: 'Password123' })
     const resetMails = () => mailTo(u.email).filter((m) => m.subject.includes('Reset your'))
