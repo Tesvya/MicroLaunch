@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { LuDownload, LuEye, LuFileText, LuFile, LuLoader } from 'react-icons/lu'
+import { LuDownload, LuEye, LuFileText, LuFile, LuFileSpreadsheet, LuPresentation, LuLoader } from 'react-icons/lu'
 import { toast } from 'sonner'
 import { downloadAttachment } from '../../services/user/applications.service'
 import { FileViewer } from '../ui/FileViewer'
-import { kindOf, loadFileUrl, saveFile, prettySize, errorMessage, extOf } from '../ui/fileUtils'
+import { kindOf, canPreview, loadFileUrl, saveFile, prettySize, errorMessage, extOf } from '../ui/fileUtils'
+
+const ICONS = { pdf: LuFileText, doc: LuFileText, text: LuFileText, sheet: LuFileSpreadsheet, slides: LuPresentation }
 
 const Thumb = ({ file, fetchFile }) => {
   const kind = kindOf(file)
@@ -17,7 +19,7 @@ const Thumb = ({ file, fetchFile }) => {
   }, [file.fileId])
   if (kind === 'image' && url) return <img src={url} alt="" className="h-full w-full object-contain p-1.5" />
   if (kind === 'image' && !failed) return <LuLoader className="h-5 w-5 animate-spin text-ink-faint" />
-  const Icon = kind === 'pdf' ? LuFileText : LuFile
+  const Icon = ICONS[kind] || LuFile
   return <div className="flex flex-col items-center gap-1 text-ink-muted"><Icon className="h-8 w-8" /><span className="rounded bg-ink-900/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide">{extOf(file.originalName) || 'file'}</span></div>
 }
 
@@ -39,7 +41,7 @@ export const AttachmentList = ({ attachments = [], emptyText = 'No files attache
                 <p className="truncate text-sm font-medium text-ink-900" title={f.originalName}>{f.originalName}</p>
                 <p className="text-xs text-ink-muted">{prettySize(f.size)}</p>
               </button>
-              {kindOf(f) !== 'other' ? <button type="button" onClick={() => setOpen(i)} className="rounded-lg p-1.5 text-ink-muted hover:bg-ink-900/5 hover:text-ink-900" aria-label={`Preview ${f.originalName}`} title="Preview"><LuEye className="h-4 w-4" /></button> : null}
+              {canPreview(f) ? <button type="button" onClick={() => setOpen(i)} className="rounded-lg p-1.5 text-ink-muted hover:bg-ink-900/5 hover:text-ink-900" aria-label={`Preview ${f.originalName}`} title="Preview"><LuEye className="h-4 w-4" /></button> : null}
               <button type="button" onClick={(e) => save(e, f)} className="rounded-lg p-1.5 text-ink-muted hover:bg-ink-900/5 hover:text-ink-900" aria-label={`Download ${f.originalName}`} title="Download"><LuDownload className="h-4 w-4" /></button>
             </div>
           </li>

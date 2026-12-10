@@ -14,6 +14,7 @@
     "build": "npm run ml:train",
     "test:gateways": "node tests/gateway-mock-e2e.mjs",
     "test:hardening": "node tests/prod-hardening.mjs",
+    "test:files": "node tests/file-types.mjs",
     "smoke": "node tests/deploy-smoke.mjs",
     "migrate:employer-flow": "node src/migrations/migrate-employer-flow.js",
     "seed:test": "node scripts/with-test-db.mjs npm run seed:all",

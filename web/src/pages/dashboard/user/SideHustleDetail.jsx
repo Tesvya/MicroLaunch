@@ -12,9 +12,7 @@ import { Field, Textarea } from '../../../components/ui/Input'
 import { FavoriteButton } from '../../../components/dashboard/FavoriteButton'
 import { OpeningsBadge } from '../../../components/dashboard/OpeningsBadge'
 
-const MAX_FILES = 3
-const MAX_MB = 3
-const ALLOWED_EXT = ['pdf', 'png', 'jpg', 'jpeg', 'doc', 'docx']
+import { MAX_FILES, acceptFor, hintFor, addFiles } from '../../../shared/fileRules'
 const prettySize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
 const formatPay = (s) => { const sfx = s.payType === 'HOURLY' ? '/hr' : ''; return s.payAmountMin && s.payAmountMax && s.payAmountMin !== s.payAmountMax ? `\u20b1${s.payAmountMin}\u2013${s.payAmountMax}${sfx}` : `\u20b1${s.payAmountMin || s.payAmountMax || 0}${sfx}` }
 
@@ -56,19 +54,9 @@ const SideHustleDetail = () => {
   const onPickFiles = (e) => {
     const picked = [...e.target.files]
     e.target.value = '' // lets the same file be chosen again after removing it
-    const problems = []
-    const next = [...files]
-    for (const f of picked) {
-      const ext = f.name.split('.').pop().toLowerCase()
-      if (!ALLOWED_EXT.includes(ext)) { problems.push(`"${f.name}" is not a PDF, PNG, JPG or Word file.`); continue }
-      if (f.size === 0) { problems.push(`"${f.name}" is empty.`); continue }
-      if (f.size > MAX_MB * 1024 * 1024) { problems.push(`"${f.name}" is larger than ${MAX_MB} MB.`); continue }
-      if (next.some((x) => x.name === f.name && x.size === f.size)) continue
-      if (next.length >= MAX_FILES) { problems.push(`You can attach up to ${MAX_FILES} files.`); break }
-      next.push(f)
-    }
+    const { next, error: problem } = addFiles(picked, files, 'WORK')
     setFiles(next)
-    setFileError(problems.join(' '))
+    setFileError(problem)
   }
 
   const handleApply = async (e) => {
@@ -148,9 +136,9 @@ const SideHustleDetail = () => {
               </Field>
               <div>
                 <p className="mb-1.5 text-sm font-medium text-ink-900">Resume or certificates (optional)</p>
-                <input ref={fileInput} type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" onChange={onPickFiles} className="hidden" />
+                <input ref={fileInput} type="file" multiple accept={acceptFor('WORK')} onChange={onPickFiles} className="hidden" />
                 <Button type="button" variant="ghost" size="sm" className="border border-ink-faint/30" onClick={() => fileInput.current?.click()} disabled={files.length >= MAX_FILES}><LuPaperclip className="h-4 w-4" /> Attach files</Button>
-                <p className="mt-1.5 text-xs text-ink-muted">PDF, PNG, JPG or Word &middot; up to {MAX_FILES} files &middot; {MAX_MB} MB each</p>
+                <p className="mt-1.5 text-xs text-ink-muted">{hintFor('WORK')}</p>
                 {fileError ? <p role="alert" className="mt-1.5 text-xs text-danger-600">{fileError}</p> : null}
                 {files.length ? (
                   <ul className="mt-2 space-y-1.5">

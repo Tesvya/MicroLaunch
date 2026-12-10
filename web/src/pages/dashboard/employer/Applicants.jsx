@@ -80,7 +80,8 @@ const EmployerApplicants = () => {
           const mode = acting?.id === app._id ? acting.mode : null
           return (
             <div key={app._id} className={`overflow-hidden rounded-2xl border bg-surface shadow-sm transition-shadow ${open ? 'border-ink-900/20 shadow-md' : 'border-ink-faint/15'}`}>
-              <button type="button" onClick={() => setOpenId(open ? null : app._id)} aria-expanded={open} className="flex w-full flex-wrap items-center gap-4 p-5 text-left">
+              <button type="button" onClick={() => setOpenId(open ? null : app._id)} aria-expanded={open} className="block w-full p-5 text-left">
+                <div className="flex flex-wrap items-center gap-4">
                 <Avatar name={app.userId?.name} />
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold text-ink-900">{app.userId?.name} <span className="text-xs font-normal text-ink-muted">{app.userId?.email}</span></p>
@@ -92,7 +93,8 @@ const EmployerApplicants = () => {
                   <Badge tone={TONE[app.applicationStatus] || 'neutral'}>{LABEL[app.applicationStatus] || app.applicationStatus}</Badge>
                   {open ? <LuChevronUp className="h-4 w-4 text-ink-muted" /> : <LuChevronDown className="h-4 w-4 text-ink-muted" />}
                 </div>
-                {!open ? <div className="w-full max-w-xl pt-1"><Steps steps={applicationSteps(app)} /></div> : null}
+                </div>
+                {!open ? <div className="max-w-xl pt-3"><Steps steps={applicationSteps(app)} /></div> : null}
               </button>
 
               {open ? (

@@ -4,7 +4,7 @@ import PwdFile from './models/pwd-file.model.js'
 import UserProfile from './models/user-profile.model.js'
 import { createNotification, notifyAdmins } from '../notifications/notifications.controller.js'
 import { logActivity } from '../activitylogs/activitylogs.controller.js'
-import { detectFileType, cleanFileName } from '../applications/fileTypes.js'
+import { detectFileType, unsupportedMessage, cleanFileName } from '../applications/fileTypes.js'
 import { attachmentHeader } from '../applications/applications.controller.js'
 import { verifyDocuments, DOCUMENT_TYPES } from './idOcr.js'
 
@@ -19,8 +19,8 @@ export const submitPwdProof = async (req, res) => {
         const checked = []
         for (const f of req.files) {
             const originalName = cleanFileName(f.originalname)
-            const type = detectFileType(f.buffer, originalName)
-            if (!type) return res.status(400).json({ message: `"${originalName}" is not a supported file. Attach PDF, PNG, JPG or Word (.doc/.docx) files only.` })
+            const type = detectFileType(f.buffer, originalName, 'ID')
+            if (!type) return res.status(400).json({ message: unsupportedMessage(originalName, 'ID') })
             checked.push({ userId, originalName, mimeType: type.mimeType, size: f.size, data: f.buffer })
         }
         if (await PwdVerification.exists({ userId, status: { $ne: 'REJECTED' } })) return res.status(409).json({ message: ALREADY })

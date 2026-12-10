@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { LuX, LuEye, LuFileText, LuFile } from 'react-icons/lu'
+import { LuX, LuEye, LuFileText, LuFile, LuFileSpreadsheet, LuPresentation } from 'react-icons/lu'
 import { FileViewer } from '../ui/FileViewer'
-import { kindOf, prettySize, extOf } from '../ui/fileUtils'
+import { kindOf, canPreview, prettySize, extOf } from '../ui/fileUtils'
+
+const ICONS = { pdf: LuFileText, doc: LuFileText, text: LuFileText, sheet: LuFileSpreadsheet, slides: LuPresentation }
 
 const Preview = ({ file }) => {
   const isImage = kindOf({ originalName: file.name, mimeType: file.type }) === 'image'
   const [url, setUrl] = useState(null)
   useEffect(() => { if (!isImage) return; const u = URL.createObjectURL(file); setUrl(u); return () => URL.revokeObjectURL(u) }, [file])
   if (isImage && url) return <img src={url} alt="" className="h-full w-full object-contain p-1" />
-  const Icon = kindOf({ originalName: file.name, mimeType: file.type }) === 'pdf' ? LuFileText : LuFile
+  const Icon = ICONS[kindOf({ originalName: file.name, mimeType: file.type })] || LuFile
   return <div className="flex flex-col items-center gap-1 text-ink-muted"><Icon className="h-7 w-7" /><span className="rounded bg-ink-900/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase">{extOf(file.name) || 'file'}</span></div>
 }
 
@@ -29,7 +31,7 @@ export const SelectedFiles = ({ files, onRemove }) => {
             </div>
             <div className="flex items-center gap-1 px-2.5 py-1.5">
               <div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-ink-900" title={f.name}>{f.name}</p><p className="text-[11px] text-ink-muted">{prettySize(f.size)}</p></div>
-              {kindOf({ originalName: f.name, mimeType: f.type }) !== 'other' ? <button type="button" onClick={() => setOpen(i)} className="rounded p-1 text-ink-muted hover:text-ink-900" aria-label={`Preview ${f.name}`}><LuEye className="h-4 w-4" /></button> : null}
+              {canPreview({ originalName: f.name, mimeType: f.type }) ? <button type="button" onClick={() => setOpen(i)} className="rounded p-1 text-ink-muted hover:text-ink-900" aria-label={`Preview ${f.name}`}><LuEye className="h-4 w-4" /></button> : null}
             </div>
           </li>
         ))}

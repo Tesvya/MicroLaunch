@@ -3,13 +3,23 @@ const cache = new Map() // fileId -> object URL (files are small, so keeping the
 
 export const prettySize = (n = 0) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
 export const extOf = (name = '') => (name.includes('.') ? name.split('.').pop().toLowerCase() : '')
+const IMAGE_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' }
+const KIND_BY_EXT = { pdf: 'pdf', txt: 'text', csv: 'text', doc: 'doc', docx: 'doc', odt: 'doc', xls: 'sheet', xlsx: 'sheet', ods: 'sheet', ppt: 'slides', pptx: 'slides' }
+/** image | pdf | text can be previewed here; doc | sheet | slides are download-only (browsers cannot show them). */
 export const kindOf = (f) => {
   const t = (f?.mimeType || '').toLowerCase(), e = extOf(f?.originalName)
-  if (t.startsWith('image/') || ['png', 'jpg', 'jpeg'].includes(e)) return 'image'
-  if (t === 'application/pdf' || e === 'pdf') return 'pdf'
-  return 'other' // Word files cannot be shown in the browser, so they are download-only
+  if (t.startsWith('image/') || IMAGE_MIME[e]) return 'image'
+  return KIND_BY_EXT[e] || (t === 'application/pdf' ? 'pdf' : t.startsWith('text/') ? 'text' : 'other')
 }
-const mimeFor = (f) => (kindOf(f) === 'image' ? (extOf(f.originalName) === 'png' ? 'image/png' : 'image/jpeg') : kindOf(f) === 'pdf' ? 'application/pdf' : f.mimeType || 'application/octet-stream')
+export const canPreview = (f) => ['image', 'pdf', 'text'].includes(kindOf(f))
+export const KIND_LABEL = { doc: 'Document', sheet: 'Spreadsheet', slides: 'Presentation', other: 'File' }
+const mimeFor = (f) => {
+  const k = kindOf(f), e = extOf(f.originalName)
+  if (k === 'image') return IMAGE_MIME[e] || f.mimeType || 'image/jpeg'
+  if (k === 'pdf') return 'application/pdf'
+  if (k === 'text') return e === 'csv' ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8'
+  return f.mimeType || 'application/octet-stream'
+}
 
 export const errorMessage = async (error, fallback) => {
   try { return JSON.parse(await error.response.data.text()).message || fallback } catch { return fallback }

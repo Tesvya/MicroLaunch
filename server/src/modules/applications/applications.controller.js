@@ -9,7 +9,7 @@ import { createNotification } from '../notifications/notifications.controller.js
 import { logActivity } from '../activitylogs/activitylogs.controller.js'
 import { sendMail, decisionEmail } from '../../shared/utils/mailer.js'
 import { publicClientUrl } from '../../shared/utils/urls.js'
-import { detectFileType, cleanFileName } from './fileTypes.js'
+import { detectFileType, unsupportedMessage, cleanFileName } from './fileTypes.js'
 import { withListingLock } from './listingLock.js'
 import { filledCountMap } from './filledCounts.js'
 
@@ -32,8 +32,8 @@ export const applyToSideHustle = async (req, res) => {
         const checked = []
         for (const f of req.files || []) {
             const name = cleanFileName(f.originalname)
-            const type = detectFileType(f.buffer, name)
-            if (!type) return res.status(400).json({ message: `"${name}" is not a supported file. Attach PDF, PNG, JPG or Word (.doc/.docx) files only.` })
+            const type = detectFileType(f.buffer, name, 'WORK')
+            if (!type) return res.status(400).json({ message: unsupportedMessage(name, 'WORK') })
             checked.push({ name, mimeType: type.mimeType, size: f.size, buffer: f.buffer })
         }
 
@@ -216,8 +216,8 @@ export const submitWork = async (req, res) => {
         const checked = []
         for (const f of req.files || []) {
             const name = cleanFileName(f.originalname)
-            const type = detectFileType(f.buffer, name)
-            if (!type) return res.status(400).json({ message: `"${name}" is not a supported file. Attach PDF, PNG, JPG or Word (.doc/.docx) files only.` })
+            const type = detectFileType(f.buffer, name, 'WORK')
+            if (!type) return res.status(400).json({ message: unsupportedMessage(name, 'WORK') })
             checked.push({ name, mimeType: type.mimeType, size: f.size, buffer: f.buffer })
         }
         if (note.length < 10 && !checked.length) return res.status(400).json({ message: 'Describe what you completed (at least 10 characters) or attach proof of the finished work.' })

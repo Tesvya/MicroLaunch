@@ -8,7 +8,7 @@ import { Card } from '../../../components/ui/Card'
 import { Button } from '../../../components/ui/Button'
 import { Field, Input, Textarea } from '../../../components/ui/Input'
 
-const MAX_FILES = 3, MAX_MB = 3, EXT = ['pdf', 'png', 'jpg', 'jpeg', 'doc', 'docx']
+import { MAX_FILES, acceptFor, hintFor, addFiles } from '../../../shared/fileRules'
 const STATUS = {
   PENDING: { icon: LuClock, tone: 'border-amber-500/30 bg-amber-100/40 text-ink-900', text: 'Your business is waiting for verification by an administrator. You will be notified.' },
   APPROVED: { icon: LuBadgeCheck, tone: 'border-success-600/30 bg-success-100/50 text-success-600', text: 'Your business is verified. You can post listings, review applicants and pay workers.' },
@@ -26,15 +26,8 @@ const MyBusiness = () => {
   useEffect(() => { load() }, [])
 
   const pick = (e) => {
-    const next = [...files], problems = []
-    for (const f of [...e.target.files]) {
-      const ext = f.name.split('.').pop().toLowerCase()
-      if (!EXT.includes(ext)) problems.push(`"${f.name}" is not a PDF, PNG, JPG or Word file.`)
-      else if (f.size > MAX_MB * 1048576) problems.push(`"${f.name}" is larger than ${MAX_MB} MB.`)
-      else if (next.length >= MAX_FILES) problems.push(`Up to ${MAX_FILES} files.`)
-      else next.push(f)
-    }
-    e.target.value = ''; setFiles(next); setError(problems.join(' '))
+    const { next, error: problem } = addFiles([...e.target.files], files, 'BUSINESS')
+    e.target.value = ''; setFiles(next); setError(problem)
   }
   const submit = async (e) => {
     e.preventDefault(); setBusy(true)
@@ -63,9 +56,9 @@ const MyBusiness = () => {
           {canEdit ? (
             <div>
               <p className="mb-1.5 text-sm font-medium text-ink-900">Proof of legitimacy</p>
-              <input ref={input} type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" onChange={pick} className="hidden" />
+              <input ref={input} type="file" multiple accept={acceptFor('BUSINESS')} onChange={pick} className="hidden" />
               <Button variant="ghost" size="sm" className="border border-ink-faint/30" onClick={() => input.current?.click()} disabled={files.length >= MAX_FILES}><LuPaperclip className="h-4 w-4" /> Attach documents</Button>
-              <p className="mt-1.5 text-xs text-ink-muted">Business permit, DTI/SEC registration, barangay clearance or a valid ID &middot; PDF, PNG, JPG or Word &middot; up to {MAX_FILES} files, {MAX_MB} MB each</p>
+              <p className="mt-1.5 text-xs text-ink-muted">Business permit, DTI/SEC registration, barangay clearance or a valid ID &middot; {hintFor('BUSINESS')}</p>
               {error ? <p role="alert" className="mt-1.5 text-xs text-danger-600">{error}</p> : null}
               <SelectedFiles files={files} onRemove={(f) => setFiles(files.filter((x) => x !== f))} />
             </div>

@@ -6,8 +6,7 @@ import { Button } from '../ui/Button'
 import { SelectedFiles } from './SelectedFiles'
 import { Select } from '../ui/Input'
 
-const MAX_FILES = 3, MAX_MB = 3
-const ALLOWED_EXT = ['pdf', 'png', 'jpg', 'jpeg', 'doc', 'docx']
+import { MAX_FILES, acceptFor, hintFor, addFiles } from '../../shared/fileRules'
 export const DOCUMENT_TYPES = [
   { value: 'PWD_ID', label: 'PWD ID' },
   { value: 'SENIOR_ID', label: 'Senior Citizen ID' },
@@ -32,16 +31,8 @@ export const PwdProof = ({ verification, files, onFiles, documentType, onDocumen
   const onPick = (e) => {
     const picked = [...e.target.files]
     e.target.value = ''
-    const problems = [], next = [...files]
-    for (const f of picked) {
-      if (!ALLOWED_EXT.includes(f.name.split('.').pop().toLowerCase())) { problems.push(`"${f.name}" is not a PDF, PNG, JPG or Word file.`); continue }
-      if (f.size === 0) { problems.push(`"${f.name}" is empty.`); continue }
-      if (f.size > MAX_MB * 1024 * 1024) { problems.push(`"${f.name}" is larger than ${MAX_MB} MB.`); continue }
-      if (next.some((x) => x.name === f.name && x.size === f.size)) continue
-      if (next.length >= MAX_FILES) { problems.push(`You can attach up to ${MAX_FILES} files.`); break }
-      next.push(f)
-    }
-    onFiles(next); setError(problems.join(' '))
+    const { next, error: problem } = addFiles(picked, files, 'ID')
+    onFiles(next); setError(problem)
   }
 
   return (
@@ -62,9 +53,9 @@ export const PwdProof = ({ verification, files, onFiles, documentType, onDocumen
             <Select className="mt-1.5" value={documentType} onChange={(e) => onDocumentType(e.target.value)}>{DOCUMENT_TYPES.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}</Select>
           </label>
           <p className="text-xs text-ink-muted">Upload a clear photo (PNG or JPG) where your name is readable. The system reads it and approves it automatically if the ID type and your account name match. Only you and the admins can see it. It is sent when you save your profile.</p>
-          <input ref={input} type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" onChange={onPick} className="hidden" />
+          <input ref={input} type="file" multiple accept={acceptFor('ID')} onChange={onPick} className="hidden" />
           <Button size="sm" variant="ghost" className="border border-ink-faint/30" onClick={() => input.current?.click()} disabled={files.length >= MAX_FILES}><LuPaperclip className="h-4 w-4" /> Attach files</Button>
-          <p className="text-xs text-ink-muted">PDF, PNG, JPG or Word &middot; up to {MAX_FILES} files &middot; {MAX_MB} MB each</p>
+          <p className="text-xs text-ink-muted">{hintFor('ID')}</p>
           {error ? <p role="alert" className="text-xs text-danger-600">{error}</p> : null}
           <SelectedFiles files={files} onRemove={(f) => onFiles(files.filter((x) => x !== f))} />
         </div>

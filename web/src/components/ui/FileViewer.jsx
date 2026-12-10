@@ -2,9 +2,18 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { LuX, LuDownload, LuChevronLeft, LuChevronRight, LuFileText, LuLoader, LuZoomIn, LuZoomOut } from 'react-icons/lu'
 import { toast } from 'sonner'
-import { kindOf, loadFileUrl, saveFile, prettySize, errorMessage, extOf } from './fileUtils'
+import { kindOf, canPreview, KIND_LABEL, loadFileUrl, saveFile, prettySize, errorMessage, extOf } from './fileUtils'
 
-/** Full-screen preview of one of several files. Images and PDFs are shown here; every file can still be downloaded. */
+const MAX_CHARS = 200000
+/** Plain text and CSV, shown as-is (never interpreted as HTML). */
+const TextPreview = ({ url }) => {
+  const [text, setText] = useState(null)
+  useEffect(() => { let alive = true; fetch(url).then((r) => r.text()).then((t) => alive && setText(t)).catch(() => alive && setText('')); return () => { alive = false } }, [url])
+  if (text === null) return <div className="flex h-full items-center justify-center text-white/80"><LuLoader className="h-6 w-6 animate-spin" /></div>
+  return <pre className="h-full w-full overflow-auto whitespace-pre-wrap break-words bg-white p-5 font-mono text-sm text-ink-900">{text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS)}\n\n… preview shortened, download the file to read the rest.` : text || '(empty file)'}</pre>
+}
+
+/** Full-screen preview of one of several files. Images, PDFs and text files are shown here; every file can still be downloaded. */
 export const FileViewer = ({ files, startIndex = 0, fetchFile, onClose }) => {
   const [index, setIndex] = useState(startIndex)
   const [url, setUrl] = useState(null)
@@ -15,7 +24,7 @@ export const FileViewer = ({ files, startIndex = 0, fetchFile, onClose }) => {
 
   useEffect(() => {
     setZoom(false)
-    if (kind === 'other') { setState('ready'); setUrl(null); return }
+    if (!canPreview(file)) { setState('ready'); setUrl(null); return }
     let alive = true
     setState('loading'); setUrl(null)
     loadFileUrl(file, fetchFile).then((u) => { if (alive) { setUrl(u); setState('ready') } }).catch(() => { if (alive) setState('error') })
@@ -56,10 +65,11 @@ export const FileViewer = ({ files, startIndex = 0, fetchFile, onClose }) => {
           </div>
         ) : null}
         {state === 'ready' && kind === 'pdf' ? <iframe title={file.originalName} src={url} className="h-full w-full bg-white" /> : null}
-        {state === 'ready' && kind === 'other' ? (
+        {state === 'ready' && kind === 'text' ? <TextPreview url={url} /> : null}
+        {state === 'ready' && !canPreview(file) ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-white">
             <LuFileText className="h-12 w-12 text-white/60" />
-            <p className="text-sm">Word documents can&rsquo;t be previewed in the browser.</p>
+            <p className="text-sm">{KIND_LABEL[kind] || 'This file'} files can&rsquo;t be previewed in the browser.</p>
             <button type="button" onClick={download} className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-ink-900 hover:bg-amber-400"><LuDownload className="h-4 w-4" /> Download to open it</button>
           </div>
         ) : null}
