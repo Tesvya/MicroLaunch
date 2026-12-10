@@ -1,21 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { LuBriefcase, LuX, LuArrowRight } from 'react-icons/lu'
+import { LuBriefcase, LuX, LuArrowRight, LuMessageSquare, LuPaperclip, LuClipboardCheck } from 'react-icons/lu'
 import { useApplicationsStore } from '../../../store/user/applications.store'
 import { submitWork } from '../../../services/user/applications.service'
 import { AttachmentList } from '../../../components/applications/AttachmentList'
 import { FilePicker } from '../../../components/dashboard/FilePicker'
 import { Card, Badge } from '../../../components/ui/Card'
+import { Avatar, Section, Quote, Steps, applicationSteps } from '../../../components/ui/Detail'
 import { Button } from '../../../components/ui/Button'
 import { Field, Textarea } from '../../../components/ui/Input'
 
 const peso = (n) => `₱${Number(n || 0).toLocaleString('en-PH')}`
 const TONE = { PENDING: 'amber', APPROVED: 'success', SUBMITTED: 'amber', REJECTED: 'danger', COMPLETED: 'success', CANCELLED: 'neutral' }
 const LABEL = { PENDING: 'PENDING REVIEW', APPROVED: 'APPROVED · DO THE WORK', SUBMITTED: 'WAITING FOR VERIFICATION', COMPLETED: 'WORK VERIFIED', REJECTED: 'REJECTED', CANCELLED: 'CANCELLED' }
-const Note = ({ tone, title, children }) => (
-  <div className={`mt-4 rounded-xl border px-4 py-3 ${tone}`}><p className="text-xs font-semibold uppercase tracking-wide">{title}</p><p className="mt-1 whitespace-pre-line text-sm text-ink-900">{children}</p></div>
-)
 
 const WorkForm = ({ app, onDone, onCancel }) => {
   const [note, setNote] = useState('')
@@ -64,37 +62,54 @@ const MyApplications = () => {
           <div className="space-y-4">
             {applications.map((app) => {
               const l = app.sideHustleId
+              const st = app.applicationStatus
               return (
-                <Card key={app._id}>
+                <Card key={app._id} className="space-y-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold text-ink-900">{l?.title || 'Side-hustle listing'}</h3><Badge tone={TONE[app.applicationStatus] || 'neutral'}>{LABEL[app.applicationStatus] || app.applicationStatus}</Badge></div>
-                      <p className="mt-1 text-xs text-ink-muted">{[l?.employerId?.name ? `by ${l.employerId.name}` : null, l?.workMode, l?.payAmountMin ? `₱${l.payAmountMin}–${l.payAmountMax}` : null, `Applied ${new Date(app.applicationDate).toLocaleDateString()}`].filter(Boolean).join(' · ')}</p>
+                    <div className="flex min-w-0 items-start gap-3">
+                      <Avatar name={l?.employerId?.name || l?.title} />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold text-ink-900">{l?.title || 'Side-hustle listing'}</h3><Badge tone={TONE[st] || 'neutral'}>{LABEL[st] || st}</Badge></div>
+                        <p className="mt-1 text-xs text-ink-muted">{[l?.employerId?.name ? `by ${l.employerId.name}` : null, l?.workMode, l?.payAmountMin ? `₱${l.payAmountMin}–${l.payAmountMax}` : null, `Applied ${new Date(app.applicationDate).toLocaleDateString()}`].filter(Boolean).join(' · ')}</p>
+                      </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      {l?._id ? <Link to={`/app/explore/${l._id}`} className="inline-flex items-center gap-1 rounded-xl border border-ink-faint/30 px-3 py-1.5 text-xs font-medium text-ink-muted hover:border-ink-900/40 hover:text-ink-900">{['CANCELLED', 'REJECTED'].includes(app.applicationStatus) && l.status === 'ACTIVE' ? 'Apply again' : 'View listing'}</Link> : null}
-                      {app.applicationStatus === 'PENDING' ? <button onClick={() => handleCancel(app._id)} disabled={cancellingId === app._id} className="inline-flex items-center gap-1 rounded-xl border border-danger-600/30 px-3 py-1.5 text-xs font-medium text-danger-600 hover:bg-danger-100 disabled:opacity-50"><LuX className="h-3.5 w-3.5" /> Cancel</button> : null}
+                      {l?._id ? <Link to={`/app/explore/${l._id}`} className="inline-flex items-center gap-1 rounded-xl border border-ink-faint/30 px-3 py-1.5 text-xs font-medium text-ink-muted hover:border-ink-900/40 hover:text-ink-900">{['CANCELLED', 'REJECTED'].includes(st) && l.status === 'ACTIVE' ? 'Apply again' : 'View listing'}</Link> : null}
+                      {st === 'PENDING' ? <button onClick={() => handleCancel(app._id)} disabled={cancellingId === app._id} className="inline-flex items-center gap-1 rounded-xl border border-danger-600/30 px-3 py-1.5 text-xs font-medium text-danger-600 hover:bg-danger-100 disabled:opacity-50"><LuX className="h-3.5 w-3.5" /> Cancel</button> : null}
                     </div>
                   </div>
 
-                  {app.applicationStatus === 'REJECTED' ? <Note tone="border-danger-600/25 bg-danger-100/50 text-danger-600" title="Reason for rejection">{app.decisionMessage || 'No reason was recorded.'}</Note> : null}
-                  {['APPROVED', 'SUBMITTED', 'COMPLETED'].includes(app.applicationStatus) && app.decisionMessage ? <Note tone="border-success-600/25 bg-success-100/50 text-success-600" title="Message from the employer">{app.decisionMessage}</Note> : null}
-                  {app.applicationStatus === 'APPROVED' && app.reviewNote ? <Note tone="border-amber-500/30 bg-amber-100/40 text-ink-900" title="The employer asked for changes">{app.reviewNote}</Note> : null}
-                  {app.applicationStatus === 'COMPLETED' && app.reviewNote ? <Note tone="border-success-600/25 bg-success-100/50 text-success-600" title="Your work was verified">{app.reviewNote}</Note> : null}
+                  <div className="max-w-2xl"><Steps steps={applicationSteps(app)} /></div>
 
-                  {app.applicationStatus === 'APPROVED' ? (workId === app._id
+                  <div className="space-y-3">
+                    {st === 'REJECTED' ? <Quote tone="danger" title="Reason for rejection">{app.decisionMessage || 'No reason was recorded.'}</Quote> : null}
+                    {['APPROVED', 'SUBMITTED', 'COMPLETED'].includes(st) && app.decisionMessage ? <Quote tone="success" title="Message from the employer">{app.decisionMessage}</Quote> : null}
+                    {st === 'APPROVED' && app.reviewNote ? <Quote tone="amber" title="The employer asked for changes">{app.reviewNote}</Quote> : null}
+                    {st === 'COMPLETED' && app.reviewNote ? <Quote tone="success" title="Your work was verified">{app.reviewNote}</Quote> : null}
+                  </div>
+
+                  {st === 'APPROVED' ? (workId === app._id
                     ? <WorkForm app={app} onDone={() => { setWorkId(null); fetchMyApplications() }} onCancel={() => setWorkId(null)} />
-                    : <div className="mt-4"><Button size="sm" variant="accent" onClick={() => setWorkId(app._id)}>Submit proof of finished work</Button></div>) : null}
-                  {app.applicationStatus === 'SUBMITTED' ? <p className="mt-4 text-sm text-ink-muted">You sent your proof on {new Date(app.submission?.submittedAt).toLocaleString()}. The employer is checking it.</p> : null}
-                  {app.applicationStatus === 'COMPLETED' ? (
-                    <p className="mt-4 text-sm text-ink-900">{app.payment?.status === 'SUCCESS' ? <>Paid <span className="font-semibold text-success-600">{peso(app.payment.amount)}</span> &middot; ref {app.payment.referenceNumber}. It is in your <Link to="/app/income" className="font-medium underline">Income Tracker</Link>.</>
+                    : <div><Button size="sm" variant="accent" onClick={() => setWorkId(app._id)}>Submit proof of finished work</Button></div>) : null}
+                  {st === 'SUBMITTED' ? <p className="text-sm text-ink-muted">You sent your proof on {new Date(app.submission?.submittedAt).toLocaleString()}. The employer is checking it.</p> : null}
+                  {st === 'COMPLETED' ? (
+                    <p className="rounded-xl bg-canvas px-4 py-3 text-sm text-ink-900">{app.payment?.status === 'SUCCESS' ? <>Paid <span className="font-semibold text-success-600">{peso(app.payment.amount)}</span> &middot; ref {app.payment.referenceNumber}. It is in your <Link to="/app/income" className="font-medium underline">Income Tracker</Link>.</>
                       : app.payment?.status === 'PENDING' ? 'The employer started the payment. It will be confirmed here once it goes through.'
                       : 'Verified. Waiting for the employer to send your payment.'}</p>
                   ) : null}
 
-                  {app.coverNote ? <div className="mt-4"><p className="text-xs font-medium text-ink-muted">Your message</p><p className="mt-1 whitespace-pre-line text-sm italic text-ink-900">&ldquo;{app.coverNote}&rdquo;</p></div> : null}
-                  {app.attachments?.length ? <div className="mt-4"><p className="mb-1.5 text-xs font-medium text-ink-muted">Files you sent</p><AttachmentList attachments={app.attachments} /></div> : null}
-                  {app.submission?.attachments?.length || app.submission?.note ? <div className="mt-4"><p className="mb-1.5 text-xs font-medium text-ink-muted">Your proof of work</p>{app.submission.note ? <p className="mb-2 whitespace-pre-line text-sm text-ink-900">{app.submission.note}</p> : null}<AttachmentList attachments={app.submission.attachments} emptyText="No files attached" /></div> : null}
+                  {app.coverNote || app.attachments?.length || app.submission ? (
+                    <div className="grid gap-5 border-t border-ink-faint/15 pt-5 lg:grid-cols-2">
+                      {app.coverNote ? <Section title="Your message" icon={LuMessageSquare}><Quote>{app.coverNote}</Quote></Section> : null}
+                      {app.attachments?.length ? <Section title="Files you sent" icon={LuPaperclip} className={app.coverNote ? '' : 'lg:col-span-2'}><AttachmentList attachments={app.attachments} /></Section> : null}
+                      {app.submission?.attachments?.length || app.submission?.note ? (
+                        <Section title="Your proof of work" icon={LuClipboardCheck} className="lg:col-span-2">
+                          {app.submission.note ? <div className="mb-3"><Quote>{app.submission.note}</Quote></div> : null}
+                          <AttachmentList attachments={app.submission.attachments} emptyText="No files attached" />
+                        </Section>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </Card>
               )
             })}

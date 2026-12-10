@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { listAllApplications } from '../../../services/admin/reviews.service'
 import { Card, Badge } from '../../../components/ui/Card'
+import { Avatar } from '../../../components/ui/Detail'
 
 const TONE = { PENDING: 'amber', APPROVED: 'success', SUBMITTED: 'amber', COMPLETED: 'success', REJECTED: 'danger', CANCELLED: 'neutral' }
 const AdminApplications = () => {
@@ -26,7 +27,7 @@ const AdminApplications = () => {
             <thead className="border-b border-ink-faint/15 bg-canvas text-xs uppercase tracking-wide text-ink-muted"><tr><th className="px-5 py-3 font-medium">Applicant</th><th className="px-5 py-3 font-medium">Listing</th><th className="px-5 py-3 font-medium">Employer</th><th className="px-5 py-3 font-medium">Status</th><th className="px-5 py-3 font-medium">Payment</th><th className="px-5 py-3 font-medium">Applied</th></tr></thead>
             <tbody className="divide-y divide-ink-faint/10">{apps.map((a) => (
               <tr key={a._id}>
-                <td className="px-5 py-3"><p className="font-medium text-ink-900">{a.userId?.name}</p><p className="text-xs text-ink-muted">{a.userId?.email}</p></td>
+                <td className="px-5 py-3"><div className="flex items-center gap-3"><Avatar name={a.userId?.name} /><div><p className="font-medium text-ink-900">{a.userId?.name}</p><p className="text-xs text-ink-muted">{a.userId?.email}</p></div></div></td>
                 <td className="px-5 py-3 text-ink-900">{a.sideHustleId?.title}</td>
                 <td className="px-5 py-3 text-ink-muted">{a.sideHustleId?.employerId?.name || '—'}</td>
                 <td className="px-5 py-3"><Badge tone={TONE[a.applicationStatus]}>{a.applicationStatus}</Badge></td>

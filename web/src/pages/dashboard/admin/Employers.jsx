@@ -5,6 +5,8 @@ import { downloadEmployerFile } from '../../../services/employer/employer.servic
 import { AttachmentList } from '../../../components/applications/AttachmentList'
 import { MessageBox } from '../../../components/dashboard/MessageBox'
 import { Card, Badge } from '../../../components/ui/Card'
+import { Avatar, Section, InfoGrid, Quote } from '../../../components/ui/Detail'
+import { LuPaperclip } from 'react-icons/lu'
 import { Button } from '../../../components/ui/Button'
 
 const TONE = { PENDING: 'amber', APPROVED: 'success', REJECTED: 'danger' }
@@ -30,20 +32,28 @@ const AdminEmployers = () => {
         </select>
       </div>
       {isLoading ? <p className="text-sm text-ink-muted">Loading...</p> : items.length === 0 ? <p className="text-sm text-ink-muted">No employers here.</p> : (
-        <div className="space-y-3">{items.map((e) => (
-          <Card key={e._id}>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="font-medium text-ink-900">{e.businessName} <span className="text-xs font-normal text-ink-muted">{e.businessType}</span></p>
-                <p className="text-sm text-ink-muted">{e.userId?.name} &middot; {e.userId?.email}{e.contactNumber ? ` · ${e.contactNumber}` : ''}</p>
-                {e.address ? <p className="text-sm text-ink-muted">{e.address}</p> : null}
+        <div className="space-y-4">{items.map((e) => (
+          <Card key={e._id} className="space-y-5">
+            <div className="flex flex-wrap items-center gap-4">
+              <Avatar name={e.businessName} size="lg" />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-ink-900">{e.businessName}</p>
+                <p className="text-sm text-ink-muted">{e.businessType || 'Business type not given'}</p>
               </div>
               <Badge tone={TONE[e.verificationStatus]}>{e.verificationStatus === 'APPROVED' ? 'VERIFIED' : e.verificationStatus}</Badge>
             </div>
-            {e.description ? <p className="mt-3 whitespace-pre-wrap text-sm text-ink-900">{e.description}</p> : null}
-            <div className="mt-4"><AttachmentList attachments={e.files} download={downloadEmployerFile} /></div>
-            {e.rejectionReason ? <p className="mt-3 text-sm text-danger-600">Reason: {e.rejectionReason}</p> : null}
-            <p className="mt-3 text-xs text-ink-muted">Submitted {new Date(e.submittedAt).toLocaleString()}</p>
+            <div className="grid gap-5 lg:grid-cols-5">
+              <div className="space-y-5 lg:col-span-2">
+                <InfoGrid cols={1} items={[
+                  { label: 'Account holder', value: e.userId?.name }, { label: 'Email', value: e.userId?.email },
+                  { label: 'Contact number', value: e.contactNumber }, { label: 'Address', value: e.address },
+                  { label: 'Submitted', value: new Date(e.submittedAt).toLocaleString() }
+                ]} />
+                {e.description ? <Section title="About the business"><Quote>{e.description}</Quote></Section> : null}
+                {e.rejectionReason ? <Quote tone="danger" title="Reason given">{e.rejectionReason}</Quote> : null}
+              </div>
+              <div className="lg:col-span-3"><Section title="Proof of legitimacy (click to preview)" icon={LuPaperclip}><AttachmentList attachments={e.files} download={downloadEmployerFile} /></Section></div>
+            </div>
             {e.verificationStatus === 'PENDING' ? (
               acting?.id === e._id && acting.mode === 'approve' ? <MessageBox label="Note to the employer (what you checked)" placeholder="e.g. Business permit matches the business name." submitLabel="Verify employer" busy={busyId === e._id} onSubmit={(m) => decide(e._id, 'APPROVED', m)} onCancel={() => setActing(null)} />
               : acting?.id === e._id ? <MessageBox label="Reason for rejection (sent to the employer)" placeholder="e.g. The permit photo is unreadable. Please upload a clearer copy." submitLabel="Reject and notify" tone="danger" busy={busyId === e._id} onSubmit={(m) => decide(e._id, 'REJECTED', m)} onCancel={() => setActing(null)} />

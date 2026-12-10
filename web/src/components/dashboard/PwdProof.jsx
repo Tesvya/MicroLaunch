@@ -3,6 +3,7 @@ import { LuPaperclip, LuX, LuBot } from 'react-icons/lu'
 import { AttachmentList } from '../applications/AttachmentList'
 import { downloadPwdFile } from '../../services/user/profile.service'
 import { Button } from '../ui/Button'
+import { SelectedFiles } from './SelectedFiles'
 import { Select } from '../ui/Input'
 
 const MAX_FILES = 3, MAX_MB = 3
@@ -65,16 +66,7 @@ export const PwdProof = ({ verification, files, onFiles, documentType, onDocumen
           <Button size="sm" variant="ghost" className="border border-ink-faint/30" onClick={() => input.current?.click()} disabled={files.length >= MAX_FILES}><LuPaperclip className="h-4 w-4" /> Attach files</Button>
           <p className="text-xs text-ink-muted">PDF, PNG, JPG or Word &middot; up to {MAX_FILES} files &middot; {MAX_MB} MB each</p>
           {error ? <p role="alert" className="text-xs text-danger-600">{error}</p> : null}
-          {files.length ? (
-            <ul className="space-y-1.5">
-              {files.map((f) => (
-                <li key={`${f.name}-${f.size}`} className="flex items-center gap-2 rounded-xl border border-ink-faint/20 bg-surface px-3 py-2 text-sm">
-                  <span className="min-w-0 flex-1 truncate text-ink-900">{f.name}</span>
-                  <button type="button" aria-label={`Remove ${f.name}`} onClick={() => onFiles(files.filter((x) => x !== f))} className="text-ink-faint hover:text-danger-600"><LuX className="h-4 w-4" /></button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+          <SelectedFiles files={files} onRemove={(f) => onFiles(files.filter((x) => x !== f))} />
         </div>
       ) : null}
     </div>

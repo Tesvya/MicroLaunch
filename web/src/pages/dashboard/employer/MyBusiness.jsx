@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { LuBadgeCheck, LuClock, LuCircleX, LuPaperclip, LuX } from 'react-icons/lu'
 import { getMyBusiness, submitBusiness, downloadEmployerFile } from '../../../services/employer/employer.service'
+import { SelectedFiles } from '../../../components/dashboard/SelectedFiles'
 import { AttachmentList } from '../../../components/applications/AttachmentList'
 import { Card } from '../../../components/ui/Card'
 import { Button } from '../../../components/ui/Button'
@@ -66,7 +67,7 @@ const MyBusiness = () => {
               <Button variant="ghost" size="sm" className="border border-ink-faint/30" onClick={() => input.current?.click()} disabled={files.length >= MAX_FILES}><LuPaperclip className="h-4 w-4" /> Attach documents</Button>
               <p className="mt-1.5 text-xs text-ink-muted">Business permit, DTI/SEC registration, barangay clearance or a valid ID &middot; PDF, PNG, JPG or Word &middot; up to {MAX_FILES} files, {MAX_MB} MB each</p>
               {error ? <p role="alert" className="mt-1.5 text-xs text-danger-600">{error}</p> : null}
-              {files.length ? <ul className="mt-2 space-y-1.5">{files.map((f) => <li key={f.name + f.size} className="flex items-center gap-2 rounded-xl border border-ink-faint/20 bg-canvas px-3 py-2 text-sm"><LuPaperclip className="h-4 w-4 shrink-0 text-ink-faint" /><span className="min-w-0 flex-1 truncate">{f.name}</span><button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((x) => x !== f))} className="text-ink-faint hover:text-danger-600"><LuX className="h-4 w-4" /></button></li>)}</ul> : null}
+              <SelectedFiles files={files} onRemove={(f) => setFiles(files.filter((x) => x !== f))} />
             </div>
           ) : <div><p className="mb-1.5 text-sm font-medium text-ink-900">Documents you sent</p><AttachmentList attachments={employer.files} download={downloadEmployerFile} /></div>}
           {canEdit ? <Button type="submit" variant="accent" isLoading={busy} disabled={files.length === 0}>{employer ? 'Submit again' : 'Submit for verification'}</Button> : null}

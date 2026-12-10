@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { LuBot } from 'react-icons/lu'
+import { LuBot, LuPaperclip } from 'react-icons/lu'
 import { listIdVerifications, decideIdVerification, downloadIdFile } from '../../../services/admin/reviews.service'
 import { AttachmentList } from '../../../components/applications/AttachmentList'
 import { MessageBox } from '../../../components/dashboard/MessageBox'
 import { Card, Badge } from '../../../components/ui/Card'
+import { Avatar, Section, InfoGrid, Quote, CheckLine } from '../../../components/ui/Detail'
 import { Button } from '../../../components/ui/Button'
 
 const TONE = { PENDING: 'amber', APPROVED: 'success', REJECTED: 'danger' }
@@ -33,24 +34,37 @@ const AdminIdVerifications = () => {
         </select>
       </div>
       {isLoading ? <p className="text-sm text-ink-muted">Loading...</p> : items.length === 0 ? <p className="text-sm text-ink-muted">No verifications here.</p> : (
-        <div className="space-y-3">{items.map((v) => (
-          <Card key={v._id}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="font-medium text-ink-900">{v.userId?.name || 'Deleted user'} <span className="text-xs font-normal text-ink-muted">{v.userId?.email}</span></p>
-                <p className="text-xs text-ink-muted">{DOC[v.documentType] || 'Document'} &middot; submitted {new Date(v.submittedAt).toLocaleString()}</p>
+        <div className="space-y-4">{items.map((v) => (
+          <Card key={v._id} className="space-y-5">
+            <div className="flex flex-wrap items-center gap-4">
+              <Avatar name={v.userId?.name} size="lg" />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-ink-900">{v.userId?.name || 'Deleted user'}</p>
+                <p className="text-sm text-ink-muted">{v.userId?.email}</p>
               </div>
-              <div className="flex items-center gap-2">{v.autoVerified ? <Badge tone="success"><LuBot className="mr-1 h-3 w-3" />Approved automatically</Badge> : null}<Badge tone={TONE[v.status]}>{v.status}</Badge></div>
+              <div className="flex flex-wrap items-center gap-2">{v.autoVerified ? <Badge tone="success"><LuBot className="mr-1 h-3 w-3" />Approved automatically</Badge> : null}<Badge tone={TONE[v.status]}>{v.status}</Badge></div>
             </div>
-            {v.ocr ? (
-              <div className="mt-3 rounded-xl bg-canvas px-3 py-2 text-sm">
-                <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Automatic check</p>
-                {v.ocr.ran ? <p className="mt-1 text-ink-900">ID type: {yes(v.ocr.typeMatched)} &middot; Account name: {yes(v.ocr.nameMatched)} &middot; Confidence {Math.round((v.ocr.confidence || 0) * 100)}%</p> : null}
-                <p className="mt-0.5 text-ink-muted">{v.ocr.note}</p>
+            <div className="grid gap-5 lg:grid-cols-5">
+              <div className="space-y-5 lg:col-span-2">
+                <InfoGrid cols={1} items={[{ label: 'Document type', value: DOC[v.documentType] || 'Document' }, { label: 'Submitted', value: new Date(v.submittedAt).toLocaleString() }, v.decidedAt ? { label: v.status === 'REJECTED' ? 'Rejected' : 'Decided', value: new Date(v.decidedAt).toLocaleString() } : { label: '', value: '' }]} />
+                {v.ocr ? (
+                  <Section title="Automatic check" icon={LuBot}>
+                    <div className="rounded-xl border border-ink-faint/20 bg-canvas p-3">
+                      {v.ocr.ran ? (
+                        <ul className="space-y-1.5">
+                          <CheckLine ok={!!v.ocr.typeMatched}>ID type {yes(v.ocr.typeMatched)} on the document</CheckLine>
+                          <CheckLine ok={!!v.ocr.nameMatched}>Account name {yes(v.ocr.nameMatched)} on the document</CheckLine>
+                          <li className="pt-1 text-xs text-ink-muted">Reading confidence {Math.round((v.ocr.confidence || 0) * 100)}%</li>
+                        </ul>
+                      ) : null}
+                      <p className={`text-sm text-ink-muted ${v.ocr.ran ? 'mt-2 border-t border-ink-faint/15 pt-2' : ''}`}>{v.ocr.note}</p>
+                    </div>
+                  </Section>
+                ) : null}
+                {v.rejectionReason ? <Quote tone="danger" title="Reason given">{v.rejectionReason}</Quote> : null}
               </div>
-            ) : null}
-            <div className="mt-4"><AttachmentList attachments={v.files} download={downloadIdFile} /></div>
-            {v.rejectionReason ? <p className="mt-3 text-sm text-danger-600">Reason: {v.rejectionReason}</p> : null}
+              <div className="lg:col-span-3"><Section title="Submitted files (click to preview)" icon={LuPaperclip}><AttachmentList attachments={v.files} download={downloadIdFile} /></Section></div>
+            </div>
             {(v.status === 'PENDING' || v.status === 'APPROVED') ? (
               rejectingId === v._id ? <MessageBox label={v.status === 'APPROVED' ? 'Reason for revoking this approval (sent to the user)' : 'Reason for rejection (sent to the user)'} placeholder="e.g. The photo is blurry. Please upload a clear photo of the ID." submitLabel={v.status === 'APPROVED' ? 'Revoke and notify' : 'Reject and notify'} tone="danger" busy={busyId === v._id} onSubmit={(m) => decide(v._id, 'REJECTED', m)} onCancel={() => setRejectingId(null)} />
               : <div className="mt-4 flex gap-2">

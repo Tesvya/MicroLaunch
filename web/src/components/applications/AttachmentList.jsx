@@ -1,40 +1,51 @@
-import { useState } from 'react'
-import { LuPaperclip, LuDownload } from 'react-icons/lu'
+import { useEffect, useState } from 'react'
+import { LuDownload, LuEye, LuFileText, LuFile, LuLoader } from 'react-icons/lu'
 import { toast } from 'sonner'
 import { downloadAttachment } from '../../services/user/applications.service'
+import { FileViewer } from '../ui/FileViewer'
+import { kindOf, loadFileUrl, saveFile, prettySize, errorMessage, extOf } from '../ui/fileUtils'
 
-const prettySize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
+const Thumb = ({ file, fetchFile }) => {
+  const kind = kindOf(file)
+  const [url, setUrl] = useState(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (kind !== 'image') return
+    let alive = true
+    loadFileUrl(file, fetchFile).then((u) => alive && setUrl(u)).catch(() => alive && setFailed(true))
+    return () => { alive = false }
+  }, [file.fileId])
+  if (kind === 'image' && url) return <img src={url} alt="" className="h-full w-full object-contain p-1.5" />
+  if (kind === 'image' && !failed) return <LuLoader className="h-5 w-5 animate-spin text-ink-faint" />
+  const Icon = kind === 'pdf' ? LuFileText : LuFile
+  return <div className="flex flex-col items-center gap-1 text-ink-muted"><Icon className="h-8 w-8" /><span className="rounded bg-ink-900/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide">{extOf(file.originalName) || 'file'}</span></div>
+}
 
-/** Lists attached files; clicking one downloads it (the server only allows the applicant and admins). */
+/** Files shown as preview cards. Click a card to look at it without downloading; the download button keeps working. */
 export const AttachmentList = ({ attachments = [], emptyText = 'No files attached', download: fetchFile = downloadAttachment }) => {
-  const [busyId, setBusyId] = useState(null)
-  const download = async (f) => {
-    setBusyId(f.fileId)
-    try {
-      const r = await fetchFile(f.fileId)
-      const url = URL.createObjectURL(r.data)
-      const a = document.createElement('a'); a.href = url; a.download = f.originalName
-      document.body.appendChild(a); a.click(); a.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 1500)
-    } catch (error) {
-      let message = 'Could not download this file'
-      try { message = JSON.parse(await error.response.data.text()).message || message } catch { /* keep default */ }
-      toast.error(message)
-    } finally { setBusyId(null) }
-  }
+  const [open, setOpen] = useState(null)
   if (!attachments.length) return <p className="text-xs text-ink-faint">{emptyText}</p>
+  const save = async (e, f) => { e.stopPropagation(); try { await saveFile(f, fetchFile) } catch (err) { toast.error(await errorMessage(err, 'Could not download this file')) } }
   return (
-    <ul className="space-y-1.5">
-      {attachments.map((f) => (
-        <li key={f.fileId}>
-          <button type="button" onClick={() => download(f)} disabled={busyId === f.fileId} className="flex w-full items-center gap-2 rounded-xl border border-ink-faint/20 bg-surface px-3 py-2 text-left text-sm transition-colors hover:border-ink-900/30 disabled:opacity-60">
-            <LuPaperclip className="h-4 w-4 shrink-0 text-ink-faint" />
-            <span className="min-w-0 flex-1 truncate font-medium text-ink-900">{f.originalName}</span>
-            <span className="shrink-0 text-xs text-ink-muted">{prettySize(f.size)}</span>
-            <LuDownload className="h-4 w-4 shrink-0 text-ink-muted" />
-          </button>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))]">
+        {attachments.map((f, i) => (
+          <li key={f.fileId} className="group overflow-hidden rounded-xl border border-ink-faint/20 bg-surface transition-shadow hover:shadow-md">
+            <button type="button" onClick={() => setOpen(i)} className="flex h-32 w-full items-center justify-center overflow-hidden bg-canvas" aria-label={`Preview ${f.originalName}`}>
+              <Thumb file={f} fetchFile={fetchFile} />
+            </button>
+            <div className="flex items-center gap-2 px-3 py-2">
+              <button type="button" onClick={() => setOpen(i)} className="min-w-0 flex-1 text-left">
+                <p className="truncate text-sm font-medium text-ink-900" title={f.originalName}>{f.originalName}</p>
+                <p className="text-xs text-ink-muted">{prettySize(f.size)}</p>
+              </button>
+              {kindOf(f) !== 'other' ? <button type="button" onClick={() => setOpen(i)} className="rounded-lg p-1.5 text-ink-muted hover:bg-ink-900/5 hover:text-ink-900" aria-label={`Preview ${f.originalName}`} title="Preview"><LuEye className="h-4 w-4" /></button> : null}
+              <button type="button" onClick={(e) => save(e, f)} className="rounded-lg p-1.5 text-ink-muted hover:bg-ink-900/5 hover:text-ink-900" aria-label={`Download ${f.originalName}`} title="Download"><LuDownload className="h-4 w-4" /></button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {open !== null ? <FileViewer files={attachments} startIndex={open} fetchFile={fetchFile} onClose={() => setOpen(null)} /> : null}
+    </>
   )
 }
