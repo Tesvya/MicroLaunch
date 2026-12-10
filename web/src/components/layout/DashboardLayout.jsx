@@ -5,6 +5,7 @@ import { FAVORITE } from '../../shared/labels'
 import { useAuth } from '../../hooks/useAuth.hook'
 import { useAuthStore } from '../../store/auth/auth.store'
 import { useNotificationsStore } from '../../store/user/notifications.store'
+import { NotificationBell } from './NotificationBell'
 
 const USER_NAV = [
     { to: '/app/recommendations', label: 'Recommendations', icon: LuSparkles },
@@ -37,7 +38,8 @@ const ADMIN_NAV = [
     { to: '/admin/transactions', label: 'Transactions (view)', icon: LuReceipt },
     { to: '/admin/users', label: 'Manage Users', icon: LuUsers },
     { to: '/admin/reports', label: 'Reports', icon: LuFileText },
-    { to: '/admin/activity-logs', label: 'Activity Logs', icon: LuActivity }
+    { to: '/admin/activity-logs', label: 'Activity Logs', icon: LuActivity },
+    { to: '/admin/notifications', label: 'Notifications', icon: LuBell }
 ]
 
 const Sidebar = ({ variant, user, unreadCount, onLogout, onClose }) => {
@@ -70,15 +72,16 @@ export const DashboardLayout = ({ variant = 'user' }) => {
     const logout = useAuthStore((s) => s.logout)
     const navigate = useNavigate()
     const [mobileOpen, setMobileOpen] = useState(false)
-    const { unreadCount, fetchUnreadCount } = useNotificationsStore()
+    const { unreadCount, poll, reset } = useNotificationsStore()
 
+    // Keep the bell live: poll every 20s while the tab is visible, and refresh the moment the user returns to it.
     useEffect(() => {
-        if (variant !== 'admin') {
-            fetchUnreadCount().catch(() => {})
-            const interval = setInterval(() => fetchUnreadCount().catch(() => {}), 60000)
-            return () => clearInterval(interval)
-        }
-    }, [variant])
+        const tick = () => { if (document.visibilityState === 'visible') poll().catch(() => {}) }
+        tick()
+        const interval = setInterval(tick, 20000)
+        document.addEventListener('visibilitychange', tick)
+        return () => { clearInterval(interval); document.removeEventListener('visibilitychange', tick); reset() }
+    }, [variant, user?._id || user?.id || user?.email])
 
     const handleLogout = async () => { await logout(); navigate('/login', { replace: true }) }
 
@@ -94,9 +97,11 @@ export const DashboardLayout = ({ variant = 'user' }) => {
             <div className="flex flex-1 flex-col">
                 <header className="flex items-center gap-3 border-b border-ink-faint/15 bg-surface px-4 py-4 md:hidden">
                     <button onClick={() => setMobileOpen(true)} className="text-ink-muted hover:text-ink-900"><LuMenu className="h-5 w-5" /></button>
-                    <div className="flex items-center gap-2"><LuLayoutDashboard className="h-4 w-4 text-amber-500" /><span className="font-display font-semibold text-ink-900">MICROLAUNCH</span></div>
+                    <div className="flex flex-1 items-center gap-2"><LuLayoutDashboard className="h-4 w-4 text-amber-500" /><span className="font-display font-semibold text-ink-900">MICROLAUNCH</span></div>
+                    <NotificationBell />
                 </header>
-                <main className="flex-1 px-4 py-6 md:px-8 md:py-8"><Outlet /></main>
+                <div className="hidden items-center justify-end px-8 pt-5 md:flex"><NotificationBell /></div>
+                <main className="flex-1 px-4 py-6 md:px-8 md:pb-8 md:pt-4"><Outlet /></main>
             </div>
         </div>
     )

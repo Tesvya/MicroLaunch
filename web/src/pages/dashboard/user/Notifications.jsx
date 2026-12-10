@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { LuBell, LuCheck, LuTrash2 } from 'react-icons/lu'
 import { useNotificationsStore } from '../../../store/user/notifications.store'
+import { notificationLink, roleOf, timeAgo } from '../../../components/ui/notificationMeta'
 
 const TYPE_STYLES = {
     RECOMMENDATION: 'bg-amber-100 text-amber-600',
@@ -13,8 +15,12 @@ const TYPE_STYLES = {
 const Notifications = () => {
     const { notifications, isLoading, fetchNotifications, markRead, markAllRead, remove } = useNotificationsStore()
 
+    const navigate = useNavigate()
+    const role = roleOf(useLocation().pathname)
+    const open = async (n) => { try { await markRead(n._id) } catch { /* ignore */ } const to = notificationLink(n, role); if (to && !to.endsWith('/notifications')) navigate(to) }
+
     useEffect(() => {
-        fetchNotifications()
+        fetchNotifications(100)
     }, [])
 
     const handleMarkAllRead = async () => {
@@ -62,7 +68,7 @@ const Notifications = () => {
                             }`}
                         >
                             <div className="flex items-start justify-between gap-3">
-                                <div className="flex-1">
+                                <div className="flex-1 cursor-pointer" onClick={() => open(notif)}>
                                     <div className="mb-1 flex items-center gap-2">
                                         <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${TYPE_STYLES[notif.notificationType] || TYPE_STYLES.SYSTEM}`}>
                                             {notif.notificationType}
@@ -74,7 +80,7 @@ const Notifications = () => {
                                     <p className="text-sm font-medium text-ink-900">{notif.title}</p>
                                     <p className="mt-0.5 text-sm text-ink-muted">{notif.message}</p>
                                     <p className="mt-1 text-xs text-ink-faint">
-                                        {new Date(notif.createdAt).toLocaleString()}
+                                        {timeAgo(notif.createdAt)} · {new Date(notif.createdAt).toLocaleString()}
                                     </p>
                                 </div>
                                 <div className="flex shrink-0 gap-1">

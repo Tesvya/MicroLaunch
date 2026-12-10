@@ -64,6 +64,7 @@ export const applyToSideHustle = async (req, res) => {
             await application.save()
         }
 
+        if (listing.employerId) await createNotification({ userId: listing.employerId, notificationType: 'APPLICATION', title: 'New applicant', message: `${req.user.name} applied to "${listing.title}".`, link: '/employer/applicants' })
         await createNotification({ userId: req.user._id, notificationType: 'APPLICATION', title: 'Application submitted', message: `You successfully applied to "${listing.title}". Your application is pending review.` })
         return res.status(201).json({ message: 'Application submitted successfully', properties: { application } })
     } catch (error) {

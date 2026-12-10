@@ -1,7 +1,7 @@
 import mongoose from 'mongoose'
 import EmployerProfile from './models/employer-profile.model.js'
 import EmployerFile from './models/employer-file.model.js'
-import { createNotification } from '../notifications/notifications.controller.js'
+import { createNotification, notifyAdmins } from '../notifications/notifications.controller.js'
 import { logActivity } from '../activitylogs/activitylogs.controller.js'
 import { detectFileType, cleanFileName } from '../applications/fileTypes.js'
 import { attachmentHeader } from '../applications/applications.controller.js'
@@ -44,6 +44,7 @@ export const submitEmployerProfile = async (req, res) => {
         )
         const keep = newIds; newIds = []
         await EmployerFile.deleteMany({ userId, _id: { $nin: keep } })
+        await notifyAdmins({ title: 'Employer awaiting verification', message: `${businessName} submitted business documents for verification.`, link: '/admin/employers' })
         return res.status(201).json({ message: 'Business details submitted for verification', properties: { employer: record } })
     } catch (error) {
         if (newIds.length) await EmployerFile.deleteMany({ _id: { $in: newIds } }).catch(() => {})

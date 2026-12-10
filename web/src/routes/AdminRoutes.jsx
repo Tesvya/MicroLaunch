@@ -10,6 +10,7 @@ import AdminDisputes from '../pages/dashboard/admin/Disputes'
 import AdminUsers from '../pages/dashboard/admin/Users'
 import AdminReports from '../pages/dashboard/admin/Reports'
 import AdminActivityLogs from '../pages/dashboard/admin/ActivityLogs'
+import Notifications from '../pages/dashboard/user/Notifications'
 export const AdminRoutes = [
     {
         path: '/admin',
@@ -24,7 +25,8 @@ export const AdminRoutes = [
             { path: 'transactions', element: <AdminTransactions /> },
             { path: 'users', element: <AdminUsers /> },
             { path: 'reports', element: <AdminReports /> },
-            { path: 'activity-logs', element: <AdminActivityLogs /> }
+            { path: 'activity-logs', element: <AdminActivityLogs /> },
+            { path: 'notifications', element: <Notifications /> }
         ]
     }
 ]

@@ -2,7 +2,7 @@ import mongoose from 'mongoose'
 import Dispute from './models/dispute.model.js'
 import Application from '../applications/models/application.model.js'
 import SideHustle from '../sidehustles/models/side-hustle.model.js'
-import { createNotification } from '../notifications/notifications.controller.js'
+import { createNotification, notifyAdmins } from '../notifications/notifications.controller.js'
 import { logActivity } from '../activitylogs/activitylogs.controller.js'
 
 const CATEGORIES = ['FAKE_LISTING', 'PAYMENT', 'WORK_QUALITY', 'CONDUCT', 'OTHER']
@@ -31,6 +31,7 @@ export const createDispute = async (req, res) => {
         if (await Dispute.exists({ raisedBy: req.user._id, applicationId: app?._id || null, sideHustleId: listing?._id || null, status: 'OPEN' })) return res.status(409).json({ message: 'You already have an open report about this. An administrator will respond soon.' })
         const d = await Dispute.create({ raisedBy: req.user._id, raisedByRole: role, applicationId: app?._id || null, sideHustleId: listing?._id || null, againstUserId: against || null, category, message })
         await logActivity({ adminId: req.user._id, activity: `Opened a ${category.toLowerCase().replace('_', ' ')} report about "${listing?.title || 'a listing'}"`, module: 'DISPUTES' })
+        await notifyAdmins({ title: 'New report', message: `${req.user.name} filed a report (${category.toLowerCase().replace('_', ' ')})${listing?.title ? ` about "${listing.title}"` : ''}.`, link: '/admin/disputes' })
         return res.status(201).json({ message: 'Report sent to the administrators', properties: { dispute: d } })
     } catch (error) { return res.status(500).json({ message: error.message }) }
 }

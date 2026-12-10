@@ -2,7 +2,7 @@ import mongoose from 'mongoose'
 import PwdVerification from './models/pwd-verification.model.js'
 import PwdFile from './models/pwd-file.model.js'
 import UserProfile from './models/user-profile.model.js'
-import { createNotification } from '../notifications/notifications.controller.js'
+import { createNotification, notifyAdmins } from '../notifications/notifications.controller.js'
 import { logActivity } from '../activitylogs/activitylogs.controller.js'
 import { detectFileType, cleanFileName } from '../applications/fileTypes.js'
 import { attachmentHeader } from '../applications/applications.controller.js'
@@ -42,6 +42,7 @@ export const submitPwdProof = async (req, res) => {
         await createNotification({ userId, notificationType: 'SYSTEM', ...(auto
             ? { title: 'ID verified', message: 'Your ID was checked automatically and approved. You can now apply to side-hustles.' }
             : { title: 'ID submitted for review', message: `Your ID could not be confirmed automatically, so an administrator will check it. ${ocr.note || ''}`.trim() }) })
+        if (!auto) await notifyAdmins({ title: 'ID needs review', message: `${req.user.name} submitted an ID that could not be confirmed automatically.`, link: '/admin/id-verification' })
         if (auto) await logActivity({ adminId: userId, activity: `ID of ${req.user.name} verified automatically (${documentType}, confidence ${ocr.confidence})`, module: 'VERIFICATION' })
         return res.status(201).json({ message: auto ? 'ID verified automatically' : 'ID submitted for review', properties: { pwdVerification: verification } })
     } catch (error) {
