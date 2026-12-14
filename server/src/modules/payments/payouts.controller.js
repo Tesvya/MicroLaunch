@@ -7,14 +7,16 @@ import { createNotification } from '../notifications/notifications.controller.js
 import { logActivity } from '../activitylogs/activitylogs.controller.js'
 import { createPaymongoLink, createPaypalOrder } from './gateway.js'
 import { markSuccess, peso } from './payments.controller.js'
+import { demoEnabled, startDemoPayment } from './demo.controller.js'
 
-const METHODS = ['GCASH', 'MAYA', 'PAYPAL', 'MOCK_GCASH', 'MOCK_BANK_TRANSFER', 'MOCK_CARD']
+const METHODS = ['GCASH', 'MAYA', 'PAYPAL', 'QR_GCASH', 'QR_MAYA', 'QR_PAYPAL', 'MOCK_GCASH', 'MOCK_BANK_TRANSFER', 'MOCK_CARD']
 const ACTIVE = ['PENDING', 'SUCCESS']
 const MAX_AMOUNT = 1_000_000
 const genRef = () => `ML-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`
 
 const startGatewayPayment = async ({ method, amount, referenceNumber }) => {
     const description = `MICROLAUNCH payment - ${referenceNumber}`
+    if (method.startsWith('QR_')) return startDemoPayment({ method, amount, referenceNumber })
     const isMock = method.startsWith('MOCK') || (!process.env.PAYMONGO_SECRET_KEY && ['GCASH', 'MAYA'].includes(method)) || (!process.env.PAYPAL_CLIENT_ID && method === 'PAYPAL')
     if (isMock) return { provider: 'MOCK_GATEWAY', checkoutUrl: null, referenceId: referenceNumber, status: 'SUCCESS', rawResponse: { note: 'Simulated. No real funds moved.', processedAt: new Date().toISOString() } }
     if (method === 'PAYPAL') return createPaypalOrder({ amount, description, referenceNumber })
@@ -31,6 +33,7 @@ export const payWorker = async (req, res) => {
         const { applicationId, method } = req.body
         const amount = Math.round(Number(req.body.amount) * 100) / 100
         if (!METHODS.includes(method)) return res.status(400).json({ message: 'Invalid payment method' })
+        if (String(method).startsWith('QR_') && !demoEnabled()) return res.status(400).json({ message: 'QR demo payments are turned off on this server.' })
         if (!(amount > 0) || amount > MAX_AMOUNT) return res.status(400).json({ message: `Enter an amount between 1 and ${MAX_AMOUNT.toLocaleString('en-PH')}` })
         if (!mongoose.isValidObjectId(applicationId)) return res.status(404).json({ message: 'Application not found' })
         const app = await Application.findById(String(applicationId)).populate('sideHustleId', 'title employerId').populate('userId', 'name')

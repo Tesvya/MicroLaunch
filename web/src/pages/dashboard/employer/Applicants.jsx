@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { LuChevronDown, LuChevronUp, LuBadgeCheck, LuClock, LuMessageSquare, LuPaperclip, LuClipboardCheck, LuStar } from 'react-icons/lu'
 import { listApplicants, decideApplicant, reviewWork, payWorker } from '../../../services/employer/employer.service'
@@ -19,15 +19,17 @@ const LABEL = { PENDING: 'Pending', APPROVED: 'Approved, working', SUBMITTED: 'W
 const PayForm = ({ app, busy, onPay, onCancel }) => {
   const l = app.sideHustleId
   const [amount, setAmount] = useState(String(l?.payAmountMax || l?.payAmountMin || ''))
-  const [method, setMethod] = useState('MOCK_GCASH')
+  const [method, setMethod] = useState('QR_GCASH')
   return (
     <div className="mt-4 rounded-xl border border-ink-faint/20 bg-canvas p-4">
       <p className="mb-3 text-sm text-ink-muted">Listing pay: {peso(l?.payAmountMin)}{l?.payAmountMax && l.payAmountMax !== l.payAmountMin ? `–${peso(l.payAmountMax)}` : ''} ({(l?.payType || '').replace('_', ' ').toLowerCase()}). Enter what you are paying for this work.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Amount (PHP)"><Input type="number" min="1" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
         <Field label="Payment method"><Select value={method} onChange={(e) => setMethod(e.target.value)}>
-          <option value="MOCK_GCASH">Simulated GCash (demo, no real money)</option>
-          <option value="PAYPAL">PayPal</option><option value="GCASH">GCash (PayMongo)</option><option value="MAYA">Maya (PayMongo)</option>
+          <option value="QR_GCASH">GCash: scan a QR code (demo, no real money)</option>
+          <option value="QR_MAYA">Maya: scan a QR code (demo, no real money)</option>
+          <option value="QR_PAYPAL">PayPal: scan a QR code (demo, no real money)</option>
+          <option value="MOCK_GCASH">Instant simulated payment (no QR)</option>
         </Select></Field>
       </div>
       <div className="mt-3 flex gap-2">
@@ -46,6 +48,7 @@ const EmployerApplicants = () => {
   const [busyId, setBusyId] = useState(null)
   const [acting, setActing] = useState(null) // { id, mode }
   const [ratingId, setRatingId] = useState(null)
+  const navigate = useNavigate()
 
   const load = async (status = filter) => {
     try { const r = await listApplicants(status); setApps(r.data?.properties?.applications || []) }
@@ -62,6 +65,7 @@ const EmployerApplicants = () => {
   const decide = (id, status, msg) => run(id, () => decideApplicant(id, status, msg), status === 'REJECTED' ? 'Applicant rejected and notified' : 'Applicant approved and notified')
   const review = (id, decision, msg) => run(id, () => reviewWork(id, decision, msg), decision === 'ACCEPT' ? 'Work verified. You can pay now.' : 'Changes requested')
   const pay = (id, data) => run(id, () => payWorker({ applicationId: id, ...data }), (r) => {
+    if (r.data?.properties?.transaction?.provider === 'DEMO_QR') { navigate('/employer/payments'); return 'Payment started. Scan the QR code to approve it.' }
     const url = r.data?.properties?.checkoutUrl
     if (url) { window.open(url, '_blank', 'noopener'); return 'Payment started. Finish it in the new tab, then press "Check status" under Payments.' }
     return 'Payment confirmed. The worker’s earnings were recorded automatically.'

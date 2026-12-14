@@ -211,7 +211,7 @@ check('6 month trend returned', s?.monthlyTrend?.length === 6)
 
 // ---- WORK PROOF + PAYMENT (mock) ----
 r = await user.req('POST', '/payments/request', { incomeEntryId: entryId, method: 'MOCK_GCASH' })
-check('the old "request a payout from the admin" route is gone (404)', r.status === 404)
+check('the old "request a payout from the admin" call (income entry, no work) is refused', r.status === 400 || r.status === 404)
 r = await user.req('POST', '/payments/pay', { applicationId: appId, method: 'MOCK_GCASH', amount: 2000 })
 check('a job seeker cannot start a payment (403)', r.status === 403)
 r = await employer.req('POST', '/payments/pay', { applicationId: appId, method: 'MOCK_GCASH', amount: 2000 })

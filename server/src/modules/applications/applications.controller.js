@@ -77,7 +77,9 @@ export const applyToSideHustle = async (req, res) => {
 export const listMyApplications = async (req, res) => {
     try {
         const apps = await Application.find({ userId: req.user._id }).populate({ path: 'sideHustleId', select: 'title workMode payAmountMin payAmountMax payType location status employerId', populate: { path: 'employerId', select: 'name' } }).sort({ applicationDate: -1 }).lean()
-        const txs = await Transaction.find({ applicationId: { $in: apps.map((a) => a._id) } }).select('applicationId status amount referenceNumber').sort({ createdAt: 1 }).lean()
+        const txs = await Transaction.find({ applicationId: { $in: apps.map((a) => a._id) } }).select('applicationId status amount referenceNumber method provider requestedBy checkoutUrl simulatedGatewayResponse').sort({ createdAt: 1 }).lean()
+        // The worker may see the QR link only for a payment request they made themselves, while it is waiting
+        for (const t of txs) { if (!(t.requestedBy === 'WORKER' && t.status === 'PENDING')) delete t.checkoutUrl; t.expiresAt = t.simulatedGatewayResponse?.expiresAt || null; delete t.simulatedGatewayResponse }
         const payment = new Map(); for (const t of txs) { if (payment.get(String(t.applicationId))?.status !== 'SUCCESS') payment.set(String(t.applicationId), t) } // a paid one always wins
         const applications = apps.map((a) => ({ ...a, payment: payment.get(String(a._id)) || null }))
         return res.status(200).json({ properties: { applications } })

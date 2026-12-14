@@ -15,3 +15,4 @@ export const reviewWork = async (id, decision, message) => apiInstance.patch(`ap
 export const payWorker = async (data) => apiInstance.post('payments/pay', data)
 export const listEmployerPayments = async () => apiInstance.get('payments/employer/me')
 export const checkPayment = async (id) => apiInstance.post(`payments/${id}/verify`)
+export const cancelPayment = async (id) => apiInstance.post(`payments/${id}/cancel`)
