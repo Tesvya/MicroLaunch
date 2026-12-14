@@ -1,3 +1,4 @@
+import { CategoryBadges } from '../../../components/dashboard/CategoryBadges'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -41,7 +42,7 @@ const EmployerListings = () => {
           <Card key={s._id}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <div className="mb-1 flex flex-wrap items-center gap-2"><h3 className="font-semibold text-ink-900">{s.title}</h3><Badge tone={TONE[s.status] || 'neutral'}>{s.status}</Badge></div>
+                <div className="mb-1 flex flex-wrap items-center gap-2"><h3 className="font-semibold text-ink-900">{s.title}</h3><Badge tone={TONE[s.status] || 'neutral'}>{s.status}</Badge><CategoryBadges sideHustle={s} /></div>
                 <p className="line-clamp-1 text-sm text-ink-muted">{s.description}</p>
                 <p className="mt-1 text-xs text-ink-muted">{s.openings ? `${s.approvedCount || 0} of ${s.openings} openings filled` : 'No opening limit set'}</p>
                 {s.status === 'SUSPENDED' ? <p className="mt-2 rounded-lg bg-danger-100 px-3 py-2 text-sm text-danger-600">Suspended by an administrator. Reason: {s.moderation?.reason || 'not given'}</p> : null}

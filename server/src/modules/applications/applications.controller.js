@@ -12,6 +12,7 @@ import { publicClientUrl } from '../../shared/utils/urls.js'
 import { detectFileType, unsupportedMessage, cleanFileName } from './fileTypes.js'
 import { withListingLock } from './listingLock.js'
 import { filledCountMap } from './filledCounts.js'
+import { getWorkerRatingMap, getGivenRatings } from '../ratings/ratings.controller.js'
 
 
 // RFC 6266/5987: ASCII fallback for old clients + the real UTF-8 name in filename*. (Raw accents in a quoted filename are not portable.)
@@ -116,7 +117,7 @@ export const downloadAttachment = async (req, res) => {
 
 // ── EMPLOYER + ADMIN READ-ONLY VIEW ───────────────────────────────────────────
 
-const decorate = async (apps) => {
+const decorate = async (apps, employerViewer = null) => {
     // Give the reviewer what they need to decide: applicant profile + ID verification + how many openings are already filled
     const userIds = [...new Set(apps.map((a) => a.userId?._id).filter(Boolean).map(String))].map((i) => new mongoose.Types.ObjectId(i))
     const [profiles, verifications] = userIds.length ? await Promise.all([
@@ -128,7 +129,9 @@ const decorate = async (apps) => {
     const filled = await filledCountMap(apps.map((a) => a.sideHustleId?._id).filter(Boolean))
     const txs = await Transaction.find({ applicationId: { $in: apps.map((a) => a._id) } }).select('applicationId status amount referenceNumber').sort({ createdAt: 1 }).lean()
     const payment = new Map(); for (const t of txs) { if (payment.get(String(t.applicationId))?.status !== 'SUCCESS') payment.set(String(t.applicationId), t) }
-    return apps.map((a) => ({ ...a, applicantProfile: a.userId ? profileByUser.get(String(a.userId._id)) || null : null, applicantVerification: a.userId ? verifiedByUser.get(String(a.userId._id)) || null : null, approvedCount: a.sideHustleId ? filled.get(String(a.sideHustleId._id)) || 0 : 0, payment: payment.get(String(a._id)) || null }))
+    const ratingsOf = await getWorkerRatingMap(userIds.map(String))
+    const givenByMe = await getGivenRatings(employerViewer, apps.filter((x) => x.applicationStatus === 'COMPLETED').map((x) => x._id))
+    return apps.map((a) => ({ ...a, workerRatings: a.userId ? ratingsOf.get(String(a.userId._id)) || { summary: { average: 0, count: 0, wouldHireAgainPercent: null, wouldHireAgainCount: 0 }, reviews: [] } : null, myRating: givenByMe.get(String(a._id)) || null, applicantProfile: a.userId ? profileByUser.get(String(a.userId._id)) || null : null, applicantVerification: a.userId ? verifiedByUser.get(String(a.userId._id)) || null : null, approvedCount: a.sideHustleId ? filled.get(String(a.sideHustleId._id)) || 0 : 0, payment: payment.get(String(a._id)) || null }))
 }
 const LISTING_FIELDS = 'title workMode payAmountMin payAmountMax payType openings status employerId'
 
@@ -139,7 +142,7 @@ export const listEmployerApplications = async (req, res) => {
         const { status } = req.query
         const apps = await Application.find({ sideHustleId: { $in: mine.map((l) => l._id) }, ...(status ? { applicationStatus: status } : {}) })
             .populate('userId', 'name email').populate('sideHustleId', LISTING_FIELDS).sort({ applicationDate: -1 }).lean()
-        return res.status(200).json({ properties: { applications: await decorate(apps) } })
+        return res.status(200).json({ properties: { applications: await decorate(apps, req.user._id) } })
     } catch (error) { return res.status(500).json({ message: error.message }) }
 }
 

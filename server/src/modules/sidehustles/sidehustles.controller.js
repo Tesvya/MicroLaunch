@@ -4,6 +4,8 @@ import { logActivity } from '../activitylogs/activitylogs.controller.js'
 import { createNotification } from '../notifications/notifications.controller.js'
 import { withFilledCounts } from '../applications/filledCounts.js'
 import Application from '../applications/models/application.model.js'
+import { isValidSubcategory, CATEGORIES, LEGACY_ALIASES } from '../../shared/categories.js'
+const subcategoryError = (category, subcategory) => (subcategory && !isValidSubcategory(category, subcategory) ? 'Choose a subcategory that belongs to the selected category.' : null)
 const norm = (arr) => (arr||[]).map((s)=>String(s).trim().toLowerCase()).filter(Boolean)
 const OWNER_EDITABLE = ['ACTIVE', 'CLOSED', 'DRAFT'] // SUSPENDED can only be changed by an admin
 const clip = (v) => String(v ?? '').trim()
@@ -13,6 +15,7 @@ const clip = (v) => String(v ?? '').trim()
 export const createSideHustle = async (req, res) => {
     try {
         const p = req.validatedData.body
+        const bad = subcategoryError(p.category?.[0], p.subcategory); if (bad) return res.status(400).json({ message: bad })
         const s = await SideHustle.create({ ...p, requiredSkills: norm(p.requiredSkills), category: norm(p.category), employerId: req.user._id })
         await logActivity({ adminId: req.user._id, activity: `Employer posted listing: "${s.title}"`, module: 'LISTINGS' })
         return res.status(201).json({ message: 'Side-hustle listing created', properties: { sideHustle: s } })
@@ -21,9 +24,11 @@ export const createSideHustle = async (req, res) => {
 export const updateSideHustle = async (req, res) => {
     try {
         const { id } = req.params; const p = req.validatedData.body
-        const current = await SideHustle.findOne({ _id: id, employerId: req.user._id }).select('status')
+        const current = await SideHustle.findOne({ _id: id, employerId: req.user._id }).select('status category')
         if (!current) return res.status(404).json({ message: 'Not found' }) // also hides other employers' listings
         if (current.status === 'SUSPENDED') return res.status(403).json({ message: 'This listing was suspended by an administrator. Contact support to have it reviewed.' })
+        const bad = subcategoryError(p.category?.[0] || current.category?.[0], p.subcategory); if (bad) return res.status(400).json({ message: bad })
+        if (p.category && !('subcategory' in p)) p.subcategory = '' // a new category invalidates the old subcategory
         if (p.status && !OWNER_EDITABLE.includes(p.status)) return res.status(400).json({ message: 'Invalid status' })
         const upd = { ...p, updatedAt: new Date() }; if (p.requiredSkills) upd.requiredSkills = norm(p.requiredSkills); if (p.category) upd.category = norm(p.category)
         await SideHustle.updateOne({ _id: id, employerId: req.user._id }, { $set: upd })
@@ -75,7 +80,7 @@ export const moderateSideHustle = async (req, res) => {
 // ── JOB SEEKERS ──────────────────────────────────────────────────────────────
 
 export const listActiveSideHustles = async (req, res) => {
-    try { const { category, search } = req.query; const filter = { status: 'ACTIVE' }; if (category) filter.category = String(category).toLowerCase(); if (search) filter.title = { $regex: String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }; return res.status(200).json({ properties: { sideHustles: await withFilledCounts(await SideHustle.find(filter).populate('employerId', 'name').sort({ createdAt: -1 }).lean()) } }) }
+    try { const { category, subcategory, search } = req.query; const filter = { status: 'ACTIVE' }; if (category) { const cat = String(category).trim().toLowerCase(); const current = LEGACY_ALIASES[cat] || cat; filter.category = { $in: [current, ...Object.keys(LEGACY_ALIASES).filter((k) => LEGACY_ALIASES[k] === current)] } } if (subcategory) filter.subcategory = String(subcategory).trim().toLowerCase(); if (search) filter.title = { $regex: String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }; return res.status(200).json({ properties: { sideHustles: await withFilledCounts(await SideHustle.find(filter).populate('employerId', 'name').sort({ createdAt: -1 }).lean()) } }) }
     catch (error) { return res.status(500).json({ message: error.message }) }
 }
 export const getSideHustleById = async (req, res) => {

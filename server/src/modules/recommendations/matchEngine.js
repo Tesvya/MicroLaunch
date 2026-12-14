@@ -1,5 +1,6 @@
 const WEIGHTS = { skills: 40, interests: 25, availability: 20, experience: 10, workMode: 5 }
 const EXPERIENCE_RANK = { NONE: 0, BEGINNER: 1, INTERMEDIATE: 2, EXPERIENCED: 3 }
+import { aliasCategories } from '../../shared/categories.js'
 const overlapRatio = (a=[], b=[]) => { if (!b.length) return 1; if (!a.length) return 0; const s = new Set(a); return b.filter((i)=>s.has(i)).length/b.length }
 // Work mode fit. ANY and HYBRID both mean "fine with remote or onsite" (a hybrid worker does some of each), so they fit every listing.
 // A hybrid listing needs both, so someone who wants only remote or only onsite gets half credit. Everything else must match.
@@ -10,7 +11,7 @@ export const workModeFit = (pref = 'ANY', listingMode) => {
 }
 export const computeMatchScore = (profile, listing) => {
     const skillRatio = overlapRatio(profile.skills, listing.requiredSkills)
-    const interestRatio = overlapRatio(profile.interests, listing.category)
+    const interestRatio = overlapRatio(aliasCategories(profile.interests), aliasCategories(listing.category))
     const reqHrs = listing.estimatedWeeklyHours||0
     const hoursOk = (profile.weeklyAvailabilityHours||0) >= reqHrs
     const daysRatio = overlapRatio(profile.availableDays, listing.requiredDays)

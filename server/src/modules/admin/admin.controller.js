@@ -2,7 +2,7 @@ import User from '../auth/models/user.model.js'
 import SideHustle from '../sidehustles/models/side-hustle.model.js'
 import IncomeEntry from '../income/models/income-entry.model.js'
 import Transaction from '../transactions/models/transaction.model.js'
-import Rating from '../ratings/models/rating.model.js'
+import WorkerRating from '../ratings/models/worker-rating.model.js'
 import Application from '../applications/models/application.model.js'
 import PwdVerification from '../profile/models/pwd-verification.model.js'
 import EmployerProfile from '../employers/models/employer-profile.model.js'
@@ -22,8 +22,8 @@ export const setUserActiveStatus=async(req,res)=>{
 }
 export const getPlatformOverview=async(_req,res)=>{
     try{
-        const[uc,alc,tia,txc,ra,pa,ta,pe,pv,od,sw]=await Promise.all([User.countDocuments(),SideHustle.countDocuments({status:'ACTIVE'}),IncomeEntry.aggregate([{$match:{status:'COMPLETED'}},{$group:{_id:null,total:{$sum:'$amountEarned'}}}]),Transaction.countDocuments({status:'SUCCESS'}),Rating.aggregate([{$group:{_id:null,sum:{$sum:'$stars'},count:{$sum:1}}}]),Application.countDocuments({applicationStatus:'PENDING'}),Application.countDocuments(),EmployerProfile.countDocuments({verificationStatus:'PENDING'}),PwdVerification.countDocuments({status:'PENDING'}),Dispute.countDocuments({status:'OPEN'}),Application.countDocuments({applicationStatus:'SUBMITTED'})])
-        return res.status(200).json({properties:{userCount:uc,activeListingCount:alc,totalIncomeFacilitated:tia[0]?.total||0,successfulTransactionCount:txc,averageSatisfactionStars:ra[0]?.count?Math.round((ra[0].sum/ra[0].count)*10)/10:0,totalRatings:ra[0]?.count||0,pendingApplications:pa,pendingEmployerVerifications:pe,pendingPwdVerifications:pv,openDisputes:od,workAwaitingReview:sw,totalApplications:ta}})
+        const[uc,alc,tia,txc,ra,pa,ta,pe,pv,od,sw,rc]=await Promise.all([User.countDocuments(),SideHustle.countDocuments({status:'ACTIVE'}),IncomeEntry.aggregate([{$match:{status:'COMPLETED'}},{$group:{_id:null,total:{$sum:'$amountEarned'}}}]),Transaction.countDocuments({status:'SUCCESS'}),WorkerRating.aggregate([{$group:{_id:null,sum:{$sum:'$stars'}}}]),Application.countDocuments({applicationStatus:'PENDING'}),Application.countDocuments(),EmployerProfile.countDocuments({verificationStatus:'PENDING'}),PwdVerification.countDocuments({status:'PENDING'}),Dispute.countDocuments({status:'OPEN'}),Application.countDocuments({applicationStatus:'SUBMITTED'}),WorkerRating.countDocuments()])
+        return res.status(200).json({properties:{userCount:uc,activeListingCount:alc,totalIncomeFacilitated:tia[0]?.total||0,successfulTransactionCount:txc,averageWorkerRating:rc?Math.round(((ra[0]?.sum||0)/rc)*10)/10:0,totalRatings:rc,pendingApplications:pa,pendingEmployerVerifications:pe,pendingPwdVerifications:pv,openDisputes:od,workAwaitingReview:sw,totalApplications:ta}})
     }catch(error){return res.status(500).json({message:error.message})}
 }
 

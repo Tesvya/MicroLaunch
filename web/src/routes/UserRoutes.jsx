@@ -1,10 +1,10 @@
+import { Navigate } from 'react-router-dom'
 import { ProtectedRoute } from './ProtectedRoute'
 import { DashboardLayout } from '../components/layout/DashboardLayout'
 import Recommendations from '../pages/dashboard/user/Recommendations'
 import Explore from '../pages/dashboard/user/Explore'
 import SideHustleDetail from '../pages/dashboard/user/SideHustleDetail'
 import Income from '../pages/dashboard/user/Income'
-import Ratings from '../pages/dashboard/user/Ratings'
 import Profile from '../pages/dashboard/user/Profile'
 import MyApplications from '../pages/dashboard/user/MyApplications'
 import Favorites from '../pages/dashboard/user/Favorites'
@@ -23,7 +23,7 @@ export const UserRoutes = [
             { path: 'applications', element: <MyApplications /> },
             { path: 'income', element: <Income /> },
             { path: 'transactions', element: <Transactions /> },
-            { path: 'ratings', element: <Ratings /> },
+            { path: 'ratings', element: <Navigate to="/app/profile" replace /> },
             { path: 'reports', element: <MyReports /> },
             { path: 'notifications', element: <Notifications /> },
             { path: 'profile', element: <Profile /> }

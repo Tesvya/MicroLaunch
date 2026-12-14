@@ -10,6 +10,9 @@ import { Field, Input, Textarea, Select } from '../../../components/ui/Input'
 import { CategoryPicker } from '../../../components/dashboard/CategoryPicker'
 import { ExperienceGuide } from '../../../components/dashboard/ExperienceGuide'
 import { EXPERIENCE_LEVELS } from '../../../shared/experience'
+import { AddressInput } from '../../../components/ui/AddressInput'
+import { listMyRatings } from '../../../services/user/ratings.service'
+import { RatingSummary, ReviewList } from '../../../components/dashboard/WorkerRatings'
 const DAYS = [{ value:'MON',label:'Mon'},{value:'TUE',label:'Tue'},{value:'WED',label:'Wed'},{value:'THU',label:'Thu'},{value:'FRI',label:'Fri'},{value:'SAT',label:'Sat'},{value:'SUN',label:'Sun'}]
 const TagInput = ({ value = [], onChange, placeholder }) => {
   const [draft, setDraft] = useState('')
@@ -19,6 +22,17 @@ const TagInput = ({ value = [], onChange, placeholder }) => {
       <div className="flex gap-2"><Input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} placeholder={placeholder} /><Button type="button" variant="ghost" onClick={add} className="shrink-0 border border-ink-faint/30"><LuPlus className="h-4 w-4" /></Button></div>
       {value.length > 0 ? <div className="mt-2.5 flex flex-wrap gap-2">{value.map((tag) => <span key={tag} className="inline-flex items-center gap-1.5 rounded-full bg-ink-900/5 px-3 py-1 text-xs font-medium text-ink-900">{tag}<button type="button" onClick={() => onChange(value.filter((t) => t !== tag))}><LuX className="h-3 w-3 text-ink-muted hover:text-danger-600" /></button></span>)}</div> : null}
     </div>
+  )
+}
+const MyRatings = () => {
+  const [data, setData] = useState(null)
+  useEffect(() => { listMyRatings().then((r) => setData(r.data?.properties || null)).catch(() => setData(null)) }, [])
+  return (
+    <Card className="space-y-4">
+      <div><h2 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">Ratings from employers</h2><p className="mt-1 text-xs text-ink-muted">Employers rate your work after they verify it. Employers reviewing your future applications can see these ratings.</p></div>
+      <RatingSummary summary={data?.summary} empty="No ratings yet. They appear here after an employer verifies your finished work and rates it." />
+      {data?.ratings?.length ? <ReviewList reviews={data.ratings} /> : null}
+    </Card>
   )
 }
 const Profile = () => {
@@ -55,10 +69,10 @@ const Profile = () => {
         <Card className="space-y-4">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">About you</h2>
           <Field label="Short bio"><Textarea placeholder="Tell us a bit about yourself" {...register('bio')} /></Field>
-          <Field label="Qualifications"><Input placeholder="e.g. BS Information Technology" {...register('qualifications')} /></Field>
+          <Field label="Education" hint="Your highest education, course or certificate"><Input placeholder="e.g. BS Information Technology, TESDA NC II" {...register('qualifications')} /></Field>
           <Field label="I am currently a..."><Select {...register('userGroup')}><option value="STUDENT">Student</option><option value="FREELANCER">Freelancer</option><option value="UNEMPLOYED">Unemployed / Job seeker</option><option value="PART_TIME_WORKER">Part-time worker</option><option value="SENIOR_CITIZEN">Senior citizen</option><option value="PWD">Person with Disability (PWD)</option><option value="OTHER">Other</option></Select></Field>
           <PwdProof verification={pwdVerification} files={proofFiles} onFiles={setProofFiles} documentType={documentType} onDocumentType={setDocumentType} />
-          <Field label="Location"><Input placeholder="e.g. Cebu City" {...register('location')} /></Field>
+          <Field label="Location" hint="Start typing your city or barangay and pick from the suggestions"><Controller control={control} name="location" render={({ field }) => <AddressInput value={field.value || ''} onChange={field.onChange} placeholder="e.g. Cebu City" />} /></Field>
         </Card>
         <Card className="space-y-4">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">Skills &amp; interests</h2>
@@ -79,6 +93,7 @@ const Profile = () => {
         </Card>
         <Button type="submit" variant="accent" isLoading={isSaving}>Save profile</Button>
       </form>
+      <MyRatings />
     </div>
   )
 }

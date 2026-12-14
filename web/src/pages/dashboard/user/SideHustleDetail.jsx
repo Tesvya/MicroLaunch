@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { LuArrowLeft, LuMapPin, LuClock, LuWallet, LuStar, LuSend, LuPaperclip, LuX } from 'react-icons/lu'
+import { LuArrowLeft, LuMapPin, LuClock, LuWallet, LuSend, LuPaperclip, LuX } from 'react-icons/lu'
 import { getMyProfile } from '../../../services/user/profile.service'
 import { getSideHustleById } from '../../../services/user/sidehustles.service'
-import { getSideHustleRatingsSummary } from '../../../services/user/ratings.service'
 import { useApplicationsStore } from '../../../store/user/applications.store'
 import { Card, Badge } from '../../../components/ui/Card'
 import { Button } from '../../../components/ui/Button'
 import { Field, Textarea } from '../../../components/ui/Input'
 import { FavoriteButton } from '../../../components/dashboard/FavoriteButton'
 import { OpeningsBadge } from '../../../components/dashboard/OpeningsBadge'
+import { CategoryBadges } from '../../../components/dashboard/CategoryBadges'
 
 import { MAX_FILES, acceptFor, hintFor, addFiles } from '../../../shared/fileRules'
 const prettySize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
@@ -29,7 +29,6 @@ const SideHustleDetail = () => {
   const navigate = useNavigate()
   const fileInput = useRef(null)
   const [sideHustle, setSideHustle] = useState(null)
-  const [ratingsSummary, setRatingsSummary] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isApplying, setIsApplying] = useState(false)
   const [coverNote, setCoverNote] = useState('')
@@ -41,8 +40,8 @@ const SideHustleDetail = () => {
 
   useEffect(() => {
     setIsLoading(true)
-    Promise.all([getSideHustleById(id), getSideHustleRatingsSummary(id), fetchMyApplications(), getMyProfile().catch(() => null)])
-      .then(([detailRes, ratingsRes, , profileRes]) => { setSideHustle(detailRes.data?.properties?.sideHustle); setRatingsSummary(ratingsRes.data?.properties); setIdStatus(profileRes?.data?.properties?.pwdVerification?.status || null) })
+    Promise.all([getSideHustleById(id), fetchMyApplications(), getMyProfile().catch(() => null)])
+      .then(([detailRes, , profileRes]) => { setSideHustle(detailRes.data?.properties?.sideHustle); setIdStatus(profileRes?.data?.properties?.pwdVerification?.status || null) })
       .catch(() => toast.error('Could not load this listing'))
       .finally(() => setIsLoading(false))
   }, [id])
@@ -88,7 +87,7 @@ const SideHustleDetail = () => {
             <Badge tone="amber">{sideHustle.workMode}</Badge>
             <Badge tone="neutral">{sideHustle.payType.replace('_', ' ')}</Badge>
             {isOpen ? <OpeningsBadge sideHustle={sideHustle} /> : null}
-            {ratingsSummary?.totalRatings > 0 ? <Badge tone="success"><LuStar className="mr-1 inline h-3 w-3" />{ratingsSummary.averageStars} ({ratingsSummary.totalRatings})</Badge> : null}
+            <CategoryBadges sideHustle={sideHustle} />
           </div>
           <h1 className="text-2xl font-semibold text-ink-900">{sideHustle.title}</h1>
           {sideHustle.employerId?.name ? <p className="mt-1 text-sm text-ink-muted">Posted by {sideHustle.employerId.name} <Badge tone="success">Verified employer</Badge></p> : null}

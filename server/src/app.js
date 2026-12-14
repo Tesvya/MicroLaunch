@@ -17,6 +17,7 @@ import incomeRoutes from './modules/income/income.routes.js'
 import ratingRoutes from './modules/ratings/ratings.routes.js'
 import applicationRoutes from './modules/applications/applications.routes.js'
 import notificationRoutes from './modules/notifications/notifications.routes.js'
+import placesRoutes from './modules/places/places.routes.js'
 import activityLogRoutes from './modules/activitylogs/activitylogs.routes.js'
 import reportRoutes from './modules/reports/reports.routes.js'
 import paymentRoutes from './modules/payments/payments.routes.js'
@@ -72,6 +73,8 @@ app.use('/api/v1/income', incomeRoutes)
 app.use('/api/v1/ratings', ratingRoutes)
 app.use('/api/v1/applications', applicationRoutes)
 app.use('/api/v1/notifications', notificationRoutes)
+app.get('/api/v1/places/suggest', limiter(Number(process.env.PLACES_RATE_LIMIT_MAX || 600), { message: { message: 'Too many searches. Please slow down for a moment.' } }))
+app.use('/api/v1/places', placesRoutes)
 app.use('/api/v1/activity-logs', activityLogRoutes)
 app.use('/api/v1/reports', reportRoutes)
 app.use('/api/v1/payments', paymentRoutes)

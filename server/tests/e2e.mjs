@@ -157,8 +157,6 @@ r = await user.req('GET', '/side-hustles')
 check('browse listings', r.status === 200 && r.data.properties.sideHustles.length >= 6)
 r = await user.req('GET', `/side-hustles/${target._id}`)
 check('listing detail', r.status === 200)
-r = await user.req('GET', `/ratings/side-hustle/${target._id}/summary`)
-check('ratings summary endpoint', r.status === 200)
 
 // ---- APPLICATIONS ----
 r = await user.req('POST', '/applications', { sideHustleId: target._id, coverNote: 'I am a good fit' })
@@ -252,13 +250,19 @@ check('verify unknown transaction -> 404', r.status === 404)
 r = await user.req('GET', '/payments/admin/all'); check('a job seeker cannot list every payment (403)', r.status === 403)
 r = await admin.req('GET', '/payments/admin/all'); check('admin can monitor every payment', r.status === 200 && r.data?.properties?.transactions?.some((x) => x._id === txId))
 
-// ---- RATINGS ----
-r = await user.req('POST', '/ratings', { sideHustleId: target._id, incomeEntryId: entryId, stars: 5, feedback: 'Great', wasAccurateMatch: true })
-check('rate completed listing-linked entry', r.status === 201, JSON.stringify(r.data))
-r = await user.req('POST', '/ratings', { incomeEntryId: manualId, stars: 4, feedback: 'ok' })
-check('rate a MANUAL entry (no listing)', r.status === 201, `status=${r.status} ${JSON.stringify(r.data)}`)
+// ---- RATINGS (employers rate workers; workers only read) ----
+r = await user.req('POST', '/ratings', { applicationId: '000000000000000000000000', stars: 5 })
+check('a job seeker cannot submit a rating (403)', r.status === 403)
 r = await user.req('GET', '/ratings/me')
-check('my ratings listed', r.data?.properties?.ratings?.length >= 1)
+check('a job seeker can read the ratings they received', r.status === 200 && r.data?.properties?.summary?.count === 0 && Array.isArray(r.data?.properties?.ratings))
+
+// ---- ADDRESS SUGGESTIONS ----
+r = await anon.req('GET', '/places/suggest?q=pagad')
+check('address suggestions need a signed-in account (401)', r.status === 401)
+r = await user.req('GET', '/places/suggest?q=pagad')
+check('address suggestions work for a signed-in user', r.status === 200 && r.data?.properties?.suggestions?.[0]?.label?.startsWith('Pagadian'))
+r = await user.req('GET', '/places/suggest?q=a')
+check('one letter returns no suggestions, not an error', r.status === 200 && r.data?.properties?.suggestions?.length === 0)
 
 // ---- ADMIN ----
 r = await admin.req('GET', '/admin/overview')

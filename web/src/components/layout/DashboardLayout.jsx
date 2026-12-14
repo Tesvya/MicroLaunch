@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { LuLayoutDashboard, LuSparkles, LuWallet, LuStar, LuUser, LuLogOut, LuUsers, LuBriefcase, LuGauge, LuClipboardList, LuBell, LuFileText, LuActivity, LuMenu, LuX, LuReceipt, LuHeart, LuBadgeCheck, LuShieldCheck, LuTriangleAlert } from 'react-icons/lu'
+import { LuLayoutDashboard, LuSparkles, LuWallet, LuUser, LuLogOut, LuUsers, LuBriefcase, LuGauge, LuClipboardList, LuBell, LuFileText, LuActivity, LuMenu, LuX, LuReceipt, LuHeart, LuBadgeCheck, LuShieldCheck, LuTriangleAlert } from 'react-icons/lu'
 import { FAVORITE } from '../../shared/labels'
 import { useAuth } from '../../hooks/useAuth.hook'
 import { useAuthStore } from '../../store/auth/auth.store'
@@ -14,7 +14,6 @@ const USER_NAV = [
     { to: '/app/applications', label: 'My Applications', icon: LuClipboardList },
     { to: '/app/income', label: 'Income Tracker', icon: LuWallet },
     { to: '/app/transactions', label: 'Transactions', icon: LuReceipt },
-    { to: '/app/ratings', label: 'My Ratings', icon: LuStar },
     { to: '/app/reports', label: 'Report a Problem', icon: LuTriangleAlert },
     { to: '/app/notifications', label: 'Notifications', icon: LuBell },
     { to: '/app/profile', label: 'My Profile', icon: LuUser }

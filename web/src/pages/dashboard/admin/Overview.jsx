@@ -84,9 +84,9 @@ const AdminOverview = () => {
                 />
                 <StatCard
                     icon={LuStar}
-                    label="Average satisfaction"
-                    value={overview?.averageSatisfactionStars
-                        ? `${overview.averageSatisfactionStars} / 5`
+                    label="Average worker rating"
+                    value={overview?.averageWorkerRating
+                        ? `${overview.averageWorkerRating} / 5`
                         : 'No ratings yet'}
                 />
             </div>

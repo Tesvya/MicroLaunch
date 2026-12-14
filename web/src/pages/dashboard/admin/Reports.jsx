@@ -8,7 +8,7 @@ const REPORT_TYPES = [
     { value: 'APPLICATIONS', label: 'Applications Report' },
     { value: 'RECOMMENDATIONS', label: 'Recommendations Report' },
     { value: 'FINANCIAL', label: 'Financial Report' },
-    { value: 'FEEDBACK', label: 'Feedback & Ratings Report' },
+    { value: 'FEEDBACK', label: 'Employer Ratings Report' },
     { value: 'TRANSACTIONS', label: 'Transactions Report' }
 ]
 

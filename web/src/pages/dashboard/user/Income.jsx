@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Tooltip, CartesianGrid } from 'recharts'
-import { LuPlus, LuTrash2, LuCircleCheck, LuWallet, LuPencil, LuStar, LuBriefcase } from 'react-icons/lu'
+import { LuPlus, LuTrash2, LuCircleCheck, LuWallet, LuPencil, LuBriefcase } from 'react-icons/lu'
 import { useIncomeStore } from '../../../store/user/income.store'
 import { useApplicationsStore } from '../../../store/user/applications.store'
-import { createRating } from '../../../services/user/ratings.service'
 import { Card, Badge } from '../../../components/ui/Card'
 import { Button } from '../../../components/ui/Button'
-import { Field, Input, Select, Textarea } from '../../../components/ui/Input'
+import { Field, Input, Select } from '../../../components/ui/Input'
 
 const peso = (n) => `\u20b1${Number(n || 0).toLocaleString('en-PH')}`
 
@@ -153,50 +152,6 @@ const EditEntryForm = ({ entry, onSave, onClose }) => {
   )
 }
 
-const StarPicker = ({ value, onChange }) => (
-  <div className="flex gap-1">
-    {[1,2,3,4,5].map((star) => (
-      <button key={star} type="button" onClick={() => onChange(star)} className="focus:outline-none">
-        <LuStar className={`h-6 w-6 transition-colors ${star <= value ? 'fill-amber-500 text-amber-500' : 'text-ink-faint hover:text-amber-400'}`} />
-      </button>
-    ))}
-  </div>
-)
-
-const RatingForm = ({ entry, onClose, onSubmitted }) => {
-  const [stars, setStars] = useState(0)
-  const [wasAccurateMatch, setWasAccurateMatch] = useState(null)
-  const [feedback, setFeedback] = useState('')
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    if (stars === 0) { toast.error('Please select a star rating'); return }
-    setIsSubmitting(true)
-    try {
-      await createRating({ sideHustleId: entry.sideHustleId || null, incomeEntryId: entry._id, stars, feedback, wasAccurateMatch })
-      toast.success('Rating submitted!'); onSubmitted(entry._id); onClose()
-    } catch (error) { toast.error(error?.response?.data?.message || 'Could not submit rating') }
-    finally { setIsSubmitting(false) }
-  }
-  return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <p className="text-sm font-medium text-ink-900">Rate: <span className="text-ink-muted">{entry.title}</span></p>
-      <Field label="Star rating"><StarPicker value={stars} onChange={setStars} /></Field>
-      <Field label="Was this an accurate match?">
-        <div className="flex gap-2">
-          <button type="button" onClick={() => setWasAccurateMatch(true)} className={`rounded-xl border px-4 py-2 text-sm font-medium transition-colors ${wasAccurateMatch === true ? 'border-success-600 bg-success-100 text-success-600' : 'border-ink-faint/30 text-ink-muted hover:border-ink-900/40'}`}>Yes, accurate</button>
-          <button type="button" onClick={() => setWasAccurateMatch(false)} className={`rounded-xl border px-4 py-2 text-sm font-medium transition-colors ${wasAccurateMatch === false ? 'border-danger-600 bg-danger-100 text-danger-600' : 'border-ink-faint/30 text-ink-muted hover:border-ink-900/40'}`}>Not as expected</button>
-        </div>
-      </Field>
-      <Field label="Feedback (optional)"><Textarea rows={3} placeholder="Share your experience..." value={feedback} onChange={(e) => setFeedback(e.target.value)} /></Field>
-      <div className="flex gap-2">
-        <Button type="submit" variant="accent" size="sm" isLoading={isSubmitting}>Submit rating</Button>
-        <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-      </div>
-    </form>
-  )
-}
-
 // Entries the system recorded from a confirmed employer payment are final: they cannot be edited or deleted.
 const isLocked = (entry) => entry.source === 'PLATFORM' || ['REQUESTED', 'PROCESSING', 'PAID'].includes(entry.payoutStatus)
 
@@ -205,8 +160,6 @@ const Income = () => {
   const { applications, fetchMyApplications } = useApplicationsStore()
   const [showForm, setShowForm] = useState(false)
   const [editingEntry, setEditingEntry] = useState(null)
-  const [ratingEntry, setRatingEntry] = useState(null)
-  const [ratedIds, setRatedIds] = useState(new Set())
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
@@ -234,7 +187,7 @@ const Income = () => {
           <h1 className="text-2xl font-semibold text-ink-900">Income Tracker</h1>
           <p className="mt-1 text-sm text-ink-muted">Track your earnings, hours, and progress toward your goal.</p>
         </div>
-        <Button variant="accent" onClick={() => { setShowForm((s) => !s); setEditingEntry(null); setRatingEntry(null) }}>
+        <Button variant="accent" onClick={() => { setShowForm((s) => !s); setEditingEntry(null) }}>
           <LuPlus className="h-4 w-4" /> Add entry
         </Button>
       </div>
@@ -314,21 +267,13 @@ const Income = () => {
                       {entry.status.replace('_', ' ')}
                     </Badge>
                     {entry.source === 'PLATFORM' ? <Badge tone="success">Paid by employer &middot; recorded automatically</Badge> : <Badge tone="neutral">Self-reported</Badge>}
-                    {isLocked(entry) ? null : <Button size="sm" variant="ghost" className="border border-ink-faint/30" onClick={() => { setEditingEntry(editingEntry?._id === entry._id ? null : entry); setRatingEntry(null) }}>
+                    {isLocked(entry) ? null : <Button size="sm" variant="ghost" className="border border-ink-faint/30" onClick={() => { setEditingEntry(editingEntry?._id === entry._id ? null : entry) }}>
                       <LuPencil className="h-3.5 w-3.5" /> Edit
                     </Button>}
                     {entry.status === 'IN_PROGRESS' ? (
                       <Button size="sm" variant="ghost" className="border border-ink-faint/30" onClick={() => handleMarkComplete(entry)}>
                         <LuCircleCheck className="h-3.5 w-3.5" /> Complete
                       </Button>
-                    ) : entry.status === 'COMPLETED' ? (
-                      <>
-                        {!ratedIds.has(entry._id) ? (
-                          <Button size="sm" variant="ghost" className="border border-amber-500/40 text-amber-500" onClick={() => { setRatingEntry(ratingEntry?._id === entry._id ? null : entry); setEditingEntry(null) }}>
-                            <LuStar className="h-3.5 w-3.5" /> Rate
-                          </Button>
-                        ) : <Badge tone="amber">Rated</Badge>}
-                      </>
                     ) : null}
                     {isLocked(entry) ? null : <button aria-label="Delete entry" onClick={async () => { try { await removeEntry(entry._id); refreshSummary() } catch (error) { toast.error(error?.response?.data?.message || 'Could not delete entry') } }} className="text-ink-faint hover:text-danger-600">
                       <LuTrash2 className="h-4 w-4" />
@@ -338,11 +283,6 @@ const Income = () => {
                 {editingEntry?._id === entry._id ? (
                   <div className="mt-3 rounded-xl border border-ink-faint/20 bg-canvas p-4">
                     <EditEntryForm entry={entry} onSave={handleEdit} onClose={() => setEditingEntry(null)} />
-                  </div>
-                ) : null}
-                {ratingEntry?._id === entry._id ? (
-                  <div className="mt-3 rounded-xl border border-amber-500/20 bg-amber-100/30 p-4">
-                    <RatingForm entry={entry} onClose={() => setRatingEntry(null)} onSubmitted={(id) => setRatedIds((prev) => new Set([...prev, id]))} />
                   </div>
                 ) : null}
               </div>

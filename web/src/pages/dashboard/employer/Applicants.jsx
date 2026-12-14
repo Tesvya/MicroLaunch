@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { LuChevronDown, LuChevronUp, LuBadgeCheck, LuClock, LuMessageSquare, LuPaperclip, LuClipboardCheck } from 'react-icons/lu'
+import { LuChevronDown, LuChevronUp, LuBadgeCheck, LuClock, LuMessageSquare, LuPaperclip, LuClipboardCheck, LuStar } from 'react-icons/lu'
 import { listApplicants, decideApplicant, reviewWork, payWorker } from '../../../services/employer/employer.service'
 import { AttachmentList } from '../../../components/applications/AttachmentList'
 import { MessageBox } from '../../../components/dashboard/MessageBox'
@@ -9,6 +9,8 @@ import { Badge, Card } from '../../../components/ui/Card'
 import { Avatar, Section, InfoGrid, Chips, Quote, Steps, applicationSteps } from '../../../components/ui/Detail'
 import { Button } from '../../../components/ui/Button'
 import { Field, Input, Select } from '../../../components/ui/Input'
+import { RatingSummary, ReviewList, RateWorkerForm } from '../../../components/dashboard/WorkerRatings'
+import { StarRow } from '../../../components/ui/Stars'
 
 const peso = (n) => `₱${Number(n || 0).toLocaleString('en-PH')}`
 const TONE = { PENDING: 'amber', APPROVED: 'success', SUBMITTED: 'amber', COMPLETED: 'success', REJECTED: 'danger', CANCELLED: 'neutral' }
@@ -43,6 +45,7 @@ const EmployerApplicants = () => {
   const [openId, setOpenId] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [acting, setActing] = useState(null) // { id, mode }
+  const [ratingId, setRatingId] = useState(null)
 
   const load = async (status = filter) => {
     try { const r = await listApplicants(status); setApps(r.data?.properties?.applications || []) }
@@ -89,6 +92,7 @@ const EmployerApplicants = () => {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {v?.status === 'APPROVED' ? <Badge tone="success"><LuBadgeCheck className="mr-1 h-3 w-3" />ID verified{v.autoVerified ? ' (automatic)' : ''}</Badge> : null}
+                  {app.workerRatings?.summary?.count ? <Badge tone="amber"><LuStar className="mr-1 h-3 w-3 fill-amber-500" />{app.workerRatings.summary.average.toFixed(1)} ({app.workerRatings.summary.count})</Badge> : null}
                   {paid ? <Badge tone="success">Paid {peso(app.payment.amount)}</Badge> : paying ? <Badge tone="amber"><LuClock className="mr-1 h-3 w-3" />Payment pending</Badge> : null}
                   <Badge tone={TONE[app.applicationStatus] || 'neutral'}>{LABEL[app.applicationStatus] || app.applicationStatus}</Badge>
                   {open ? <LuChevronUp className="h-4 w-4 text-ink-muted" /> : <LuChevronDown className="h-4 w-4 text-ink-muted" />}
@@ -126,11 +130,16 @@ const EmployerApplicants = () => {
                               { label: 'Experience', value: p.experienceLevel ? p.experienceLevel[0] + p.experienceLevel.slice(1).toLowerCase() : null },
                               { label: 'Hours per week', value: p.weeklyAvailabilityHours },
                               { label: 'Location', value: p.location },
-                              { label: 'Qualifications', value: Array.isArray(p.qualifications) ? p.qualifications.join(', ') : p.qualifications, wide: true },
+                              { label: 'Education', value: Array.isArray(p.qualifications) ? p.qualifications.join(', ') : p.qualifications, wide: true },
                               { label: 'About', value: p.bio, wide: true }
                             ]} />
                           </div>
                         ) : <p className="text-sm text-ink-muted">This applicant has not filled in a profile.</p>}
+                      </div>
+                      <div className="mt-4 rounded-xl border border-ink-faint/20 bg-surface p-4">
+                        <p className="mb-2 text-sm font-semibold text-ink-900">Ratings from other employers</p>
+                        <RatingSummary summary={app.workerRatings?.summary} empty="No ratings yet. This applicant has no rated work on the platform." />
+                        {app.workerRatings?.reviews?.length ? <div className="mt-3"><ReviewList reviews={app.workerRatings.reviews} /></div> : null}
                       </div>
                     </aside>
                   </div>
@@ -141,6 +150,7 @@ const EmployerApplicants = () => {
                       : mode === 'accept' ? <MessageBox label="Confirmation message to the worker" placeholder="e.g. Everything is complete, thank you. I will send the payment today." submitLabel="Verify work" busy={busyId === app._id} onSubmit={(m) => review(app._id, 'ACCEPT', m)} onCancel={() => setActing(null)} />
                       : mode === 'changes' ? <MessageBox label="What should the worker change?" placeholder="e.g. Captions 4 and 7 need a call to action." submitLabel="Request changes" tone="danger" busy={busyId === app._id} onSubmit={(m) => review(app._id, 'REQUEST_CHANGES', m)} onCancel={() => setActing(null)} />
                       : mode === 'pay' ? <PayForm app={app} busy={busyId === app._id} onPay={(d) => pay(app._id, d)} onCancel={() => setActing(null)} />
+                      : ratingId === app._id ? <RateWorkerForm application={app} existing={app.myRating} onCancel={() => setRatingId(null)} onSaved={() => { setRatingId(null); load() }} />
                       : (
                         <div className="flex flex-wrap items-center gap-2">
                           {app.applicationStatus === 'PENDING' ? (<>
@@ -153,6 +163,9 @@ const EmployerApplicants = () => {
                             <Button size="sm" variant="ghost" className="border border-ink-faint/30" onClick={() => setActing({ id: app._id, mode: 'changes' })}>Request changes</Button>
                           </>) : null}
                           {app.applicationStatus === 'COMPLETED' && !paid && !paying ? <Button size="sm" variant="accent" onClick={() => setActing({ id: app._id, mode: 'pay' })}>Pay worker</Button> : null}
+                          {app.applicationStatus === 'COMPLETED' ? (app.myRating
+                            ? <button type="button" onClick={() => setRatingId(app._id)} className="inline-flex items-center gap-2 rounded-xl border border-amber-500/40 px-3 py-1.5 text-sm text-amber-500 hover:bg-amber-100/30"><StarRow value={app.myRating.stars} size="h-3.5 w-3.5" /> Your rating &middot; Edit</button>
+                            : <Button size="sm" variant="ghost" className="border border-amber-500/40 text-amber-500" onClick={() => setRatingId(app._id)}><LuStar className="h-3.5 w-3.5" /> Rate this worker</Button>) : null}
                           {paying ? <Link to="/employer/payments" className="text-sm font-medium text-amber-500 hover:underline">Finish or check the payment under Payments</Link> : null}
                           {paid ? <p className="text-sm text-success-600">Paid {peso(app.payment.amount)}. The worker&rsquo;s earnings were recorded automatically.</p> : null}
                         </div>
