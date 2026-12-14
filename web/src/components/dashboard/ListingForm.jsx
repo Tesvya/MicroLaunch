@@ -2,13 +2,16 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '../ui/Button'
 import { Field, Input, Textarea, Select } from '../ui/Input'
+import { CATEGORIES } from '../../shared/categories'
+import { EXPERIENCE_LEVELS } from '../../shared/experience'
+import { ExperienceGuide } from './ExperienceGuide'
 const emptyForm = { title:'',description:'',requiredSkills:'',category:'',experienceLevelRequired:'NONE',estimatedWeeklyHours:0,workMode:'REMOTE',location:'',payType:'PER_TASK',payAmountMin:0,payAmountMax:0,openings:1,status:'ACTIVE' }
 export const ListingForm = ({ initial, onSubmit, onCancel }) => {
-  const [form, setForm] = useState(initial ? { ...emptyForm, ...initial, requiredSkills:(initial.requiredSkills||[]).join(', '), category:(initial.category||[]).join(', ') } : emptyForm)
+  const [form, setForm] = useState(initial ? { ...emptyForm, ...initial, requiredSkills:(initial.requiredSkills||[]).join(', '), category:(initial.category||[])[0]||'' } : emptyForm)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const handleSubmit = async (e) => {
     e.preventDefault(); setIsSubmitting(true)
-    try { await onSubmit({ ...form, requiredSkills: form.requiredSkills.split(',').map((s)=>s.trim()).filter(Boolean), category: form.category.split(',').map((s)=>s.trim()).filter(Boolean), estimatedWeeklyHours: Number(form.estimatedWeeklyHours)||0, payAmountMin: Number(form.payAmountMin)||0, payAmountMax: Number(form.payAmountMax)||0, openings: Math.max(1, Math.floor(Number(form.openings)||1)) }) }
+    try { await onSubmit({ ...form, requiredSkills: form.requiredSkills.split(',').map((s)=>s.trim()).filter(Boolean), category: form.category ? [form.category] : [], estimatedWeeklyHours: Number(form.estimatedWeeklyHours)||0, payAmountMin: Number(form.payAmountMin)||0, payAmountMax: Number(form.payAmountMax)||0, openings: Math.max(1, Math.floor(Number(form.openings)||1)) }) }
     catch (e) { toast.error(e?.response?.data?.message||'Could not save listing') }
     finally { setIsSubmitting(false) }
   }
@@ -18,12 +21,13 @@ export const ListingForm = ({ initial, onSubmit, onCancel }) => {
       <Field label="Description"><Textarea value={form.description} onChange={(e)=>setForm({...form,description:e.target.value})} required /></Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Required skills" hint="Comma-separated"><Input value={form.requiredSkills} onChange={(e)=>setForm({...form,requiredSkills:e.target.value})} placeholder="writing, excel" /></Field>
-        <Field label="Category" hint="Comma-separated"><Input value={form.category} onChange={(e)=>setForm({...form,category:e.target.value})} placeholder="writing, marketing" /></Field>
+        <Field label="Category" hint="The kind of work this is"><Select value={form.category} onChange={(e)=>setForm({...form,category:e.target.value})} required><option value="">Choose a category</option>{CATEGORIES.map((c)=><option key={c.value} value={c.value}>{c.label}</option>)}</Select></Field>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Experience required"><Select value={form.experienceLevelRequired} onChange={(e)=>setForm({...form,experienceLevelRequired:e.target.value})}><option value="NONE">None</option><option value="BEGINNER">Beginner</option><option value="INTERMEDIATE">Intermediate</option><option value="EXPERIENCED">Experienced</option></Select></Field>
+        <Field label="Experience required"><Select value={form.experienceLevelRequired} onChange={(e)=>setForm({...form,experienceLevelRequired:e.target.value})}>{EXPERIENCE_LEVELS.map((l)=><option key={l.value} value={l.value}>{l.short}</option>)}</Select></Field>
         <Field label="Work mode"><Select value={form.workMode} onChange={(e)=>setForm({...form,workMode:e.target.value})}><option value="REMOTE">Remote</option><option value="ONSITE">Onsite</option><option value="HYBRID">Hybrid</option></Select></Field>
       </div>
+      <ExperienceGuide value={form.experienceLevelRequired} audience="listing" />
       <div className="grid grid-cols-2 gap-3">
         <Field label="Estimated hrs/week"><Input type="number" min="0" value={form.estimatedWeeklyHours} onChange={(e)=>setForm({...form,estimatedWeeklyHours:e.target.value})} /></Field>
         <Field label="Location"><Input value={form.location} onChange={(e)=>setForm({...form,location:e.target.value})} placeholder="Remote / City" /></Field>

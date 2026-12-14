@@ -54,7 +54,7 @@ try {
   await form(employerCookie, 'POST', '/employers/me', bf)
   const emp = (await as(adminCookie, 'GET', '/employers/admin/all?status=PENDING')).data.properties.employers.find((e) => e.businessName === 'GW Business')
   await as(adminCookie, 'PATCH', `/employers/${emp._id}/decision`, { decision: 'APPROVED', reason: 'Gateway test employer.' })
-  const listing = (await as(employerCookie, 'POST', '/side-hustles', { title: 'GW Listing', description: 'gateway test', requiredSkills: ['x'], category: ['qa'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 1, payAmountMax: 2, openings: 50 })).data.properties.sideHustle
+  const listing = (await as(employerCookie, 'POST', '/side-hustles', { title: 'GW Listing', description: 'gateway test', requiredSkills: ['x'], category: ['technology'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 1, payAmountMax: 2, openings: 50 })).data.properties.sideHustle
   // One verified, approved, finished-and-verified job per payment (a job can only be paid once)
   const finishedJob = async () => {
     const wc = await signUp('gwworker')

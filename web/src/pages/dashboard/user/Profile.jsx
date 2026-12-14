@@ -7,6 +7,9 @@ import { PwdProof, DOCUMENT_FOR_GROUP } from '../../../components/dashboard/PwdP
 import { Card } from '../../../components/ui/Card'
 import { Button } from '../../../components/ui/Button'
 import { Field, Input, Textarea, Select } from '../../../components/ui/Input'
+import { CategoryPicker } from '../../../components/dashboard/CategoryPicker'
+import { ExperienceGuide } from '../../../components/dashboard/ExperienceGuide'
+import { EXPERIENCE_LEVELS } from '../../../shared/experience'
 const DAYS = [{ value:'MON',label:'Mon'},{value:'TUE',label:'Tue'},{value:'WED',label:'Wed'},{value:'THU',label:'Thu'},{value:'FRI',label:'Fri'},{value:'SAT',label:'Sat'},{value:'SUN',label:'Sun'}]
 const TagInput = ({ value = [], onChange, placeholder }) => {
   const [draft, setDraft] = useState('')
@@ -60,8 +63,8 @@ const Profile = () => {
         <Card className="space-y-4">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">Skills &amp; interests</h2>
           <Field label="Skills" hint="Press Enter to add each skill"><Controller control={control} name="skills" render={({ field }) => <TagInput value={field.value} onChange={field.onChange} placeholder="e.g. writing, excel, driving" />} /></Field>
-          <Field label="Interests" hint="Categories of work you'd enjoy"><Controller control={control} name="interests" render={({ field }) => <TagInput value={field.value} onChange={field.onChange} placeholder="e.g. tutoring, delivery, design" />} /></Field>
-          <Field label="Experience level"><Select {...register('experienceLevel')}><option value="NONE">No prior experience</option><option value="BEGINNER">Beginner</option><option value="INTERMEDIATE">Intermediate</option><option value="EXPERIENCED">Experienced</option></Select></Field>
+          <Field label="Interests" hint="Tick the kinds of work you would enjoy. Jobs in these categories score higher for you."><Controller control={control} name="interests" render={({ field }) => <CategoryPicker value={field.value || []} onChange={field.onChange} />} /></Field>
+          <Field label="Experience level"><Select {...register('experienceLevel')}>{EXPERIENCE_LEVELS.map((l) => <option key={l.value} value={l.value}>{l.short}</option>)}</Select><ExperienceGuide value={watch('experienceLevel')} audience="worker" /></Field>
         </Card>
         <Card className="space-y-4">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">Availability</h2>

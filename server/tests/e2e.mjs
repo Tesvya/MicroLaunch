@@ -290,9 +290,9 @@ check('admin lists users', !!tUser)
   check('manual verification recorded in the activity log', lg.some((l) => l.activity.includes('Manually verified email')))
 }
 check('admin user list does not leak verification token hash', !JSON.stringify(users).includes('emailVerificationTokenHash'))
-r = await admin.req('POST', '/side-hustles', { title: 'E2E Listing', description: 'test listing', requiredSkills: ['testing'], category: ['qa'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 100, payAmountMax: 200, openings: 3 })
+r = await admin.req('POST', '/side-hustles', { title: 'E2E Listing', description: 'test listing', requiredSkills: ['testing'], category: ['technology'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 100, payAmountMax: 200, openings: 3 })
 check('an admin cannot post listings (403)', r.status === 403)
-r = await employer.req('POST', '/side-hustles', { title: 'E2E Listing', description: 'test listing', requiredSkills: ['testing'], category: ['qa'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 100, payAmountMax: 200, openings: 3 })
+r = await employer.req('POST', '/side-hustles', { title: 'E2E Listing', description: 'test listing', requiredSkills: ['testing'], category: ['technology'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 100, payAmountMax: 200, openings: 3 })
 check('employer creates listing', r.status === 201, JSON.stringify(r.data))
 const newId = r.data?.properties?.sideHustle?._id
 r = await employer.req('PUT', `/side-hustles/${newId}`, { title: 'E2E Listing Edited' })
@@ -334,15 +334,15 @@ const newUser = async (label, verified = true) => {
   await c.req('POST', '/auth/verify-email', { token: new URL(q.data.properties.devVerificationUrl).searchParams.get('token') })
   await c.req('POST', '/auth/login', { email: em, password: 'Password123' }); c.email = em; if (verified) await verifyId(c); return c
 }
-const mkListing = async (title, openings) => (await employer.req('POST', '/side-hustles', { title, description: 'listing created by the automated tests', requiredSkills: ['testing'], category: ['qa'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 100, payAmountMax: 200, openings })).data?.properties?.sideHustle
+const mkListing = async (title, openings) => (await employer.req('POST', '/side-hustles', { title, description: 'listing created by the automated tests', requiredSkills: ['testing'], category: ['technology'], workMode: 'REMOTE', payType: 'FIXED', payAmountMin: 100, payAmountMax: 200, openings })).data?.properties?.sideHustle
 const status = (id, applicationStatus, decisionMessage) => employer.req('PATCH', `/applications/${id}/status`, { applicationStatus, ...(decisionMessage !== undefined ? { decisionMessage } : applicationStatus === 'APPROVED' ? { decisionMessage: OK_MSG } : {}) })
 
 // --- openings field on listings ---
-r = await employer.req('POST', '/side-hustles', { title: 'No openings', description: 'x', requiredSkills: [], category: [] })
+r = await employer.req('POST', '/side-hustles', { title: 'No openings', description: 'x', requiredSkills: [], category: ['writing'] })
 check('listing without "applicants needed" is rejected (400)', r.status === 400 && /applicants/i.test(r.data?.message || ''), JSON.stringify(r.data))
-r = await employer.req('POST', '/side-hustles', { title: 'Zero', description: 'x', requiredSkills: [], category: [], openings: 0 })
+r = await employer.req('POST', '/side-hustles', { title: 'Zero', description: 'x', requiredSkills: [], category: ['writing'], openings: 0 })
 check('openings = 0 rejected (400)', r.status === 400)
-r = await employer.req('POST', '/side-hustles', { title: 'Fraction', description: 'x', requiredSkills: [], category: [], openings: 2.5 })
+r = await employer.req('POST', '/side-hustles', { title: 'Fraction', description: 'x', requiredSkills: [], category: ['writing'], openings: 2.5 })
 check('openings = 2.5 rejected (400)', r.status === 400)
 const L1 = await mkListing('Upload Test Listing', 3)
 check('listing stores openings', L1?.openings === 3)

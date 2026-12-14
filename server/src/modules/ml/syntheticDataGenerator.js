@@ -1,6 +1,7 @@
 import { extractFeatures } from './featureEngineering.js'
+import { CATEGORIES } from '../../shared/categories.js'
 const SP=['writing','social media','content creation','tutoring','english','communication','driving','navigation','customer service','excel','bookkeeping','attention to detail','graphic design','canva','photoshop','typing','data entry','cooking','baking','photography','video editing','sales','translation','sewing','gardening']
-const IP=['writing','marketing','tutoring','education','delivery','logistics','finance','admin support','design','food','crafts','technology','events']
+const IP=[...CATEGORIES]
 const EL=['NONE','BEGINNER','INTERMEDIATE','EXPERIENCED'],WML=['REMOTE','ONSITE','HYBRID'],UG=['STUDENT','FREELANCER','UNEMPLOYED','PART_TIME_WORKER','SENIOR_CITIZEN','PWD','OTHER'],DAYS=['MON','TUE','WED','THU','FRI','SAT','SUN']
 const mkRng=(seed)=>{let s=seed%2147483647;if(s<=0)s+=2147483646;return()=>{s=(s*16807)%2147483647;return(s-1)/2147483646}}
 const pr=(rng,arr)=>arr[Math.floor(rng()*arr.length)]
