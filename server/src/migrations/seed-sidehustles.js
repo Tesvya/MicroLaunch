@@ -22,7 +22,7 @@ const run=async()=>{
     if(!await EmployerProfile.exists({userId:employer._id}))await EmployerProfile.create({userId:employer._id,businessName:'MICROLAUNCH Demo Employer',businessType:'Sample business',description:'Demo account that owns the sample listings.',verificationStatus:'APPROVED',decidedAt:new Date()})
     let c=0
     let u=0
-    for(const l of LISTINGS){const found=await SideHustle.findOne({title:l.title}).select('_id subcategory');if(!found){await SideHustle.create({...l,employerId:employer._id});c++}else if(!found.subcategory){await SideHustle.updateOne({_id:found._id},{$set:{category:l.category,subcategory:l.subcategory}});u++}} // sample listings made before subcategories existed get one
+    for(const l of LISTINGS){const found=await SideHustle.findOne({title:l.title}).select('_id subcategory');if(!found){await SideHustle.create({...l,employerId:employer._id});c++}else if(l.workDemands&&!(await SideHustle.exists({_id:found._id,'workDemands.0':{$exists:true}}))){await SideHustle.updateOne({_id:found._id},{$set:{workDemands:l.workDemands}});u++}else if(!found.subcategory){await SideHustle.updateOne({_id:found._id},{$set:{category:l.category,subcategory:l.subcategory}});u++}} // sample listings made before subcategories existed get one
     console.log(`Seeded ${c} listing(s)${u?`, updated the category of ${u} existing sample listing(s)`:''}.`);await mongoose.disconnect();process.exit(0)
 }
 run().catch((e)=>{console.error(e);process.exit(1)})

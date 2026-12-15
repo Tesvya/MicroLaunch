@@ -388,7 +388,7 @@ check('plain JSON application (no files) still works', r.status === 201)
 {
   const P = await newUser('pwd', false), X = await newUser('other')
   const prof = (g) => P.req('PUT', '/profile/me', { skills: ['writing'], interests: ['writing'], userGroup: g })
-  const proof = (files) => send(P, 'POST', '/profile/pwd-verification', formWith({ documentType: 'PWD_ID' }, files))
+  const proof = (files) => send(P, 'POST', '/profile/pwd-verification', formWith({ documentType: 'PWD_ID', disabilityTypes: 'HEARING' }, files))
   const card = { name: 'pwd-card.png', bytes: bytesPng(), type: 'image/png' }
   let q = await prof('PWD'); check('PWD without proof is refused (400)', q.status === 400)
   q = await proof([]); check('empty proof refused (400)', q.status === 400)

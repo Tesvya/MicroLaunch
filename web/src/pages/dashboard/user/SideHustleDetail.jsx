@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { demandLabel } from '../../../shared/accessibility'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { LuArrowLeft, LuMapPin, LuClock, LuWallet, LuSend, LuPaperclip, LuX } from 'react-icons/lu'
@@ -90,6 +91,8 @@ const SideHustleDetail = () => {
             <CategoryBadges sideHustle={sideHustle} />
           </div>
           <h1 className="text-2xl font-semibold text-ink-900">{sideHustle.title}</h1>
+          {sideHustle.accessConflicts?.length ? <p role="note" className="mt-2 rounded-xl border border-amber-500/30 bg-amber-100/40 px-3 py-2 text-sm text-ink-900">This job needs: {sideHustle.accessConflicts.map(demandLabel).join(', ')}. That may not suit your verified disability, but you can still apply if you are able to do it.</p> : null}
+          {sideHustle.workDemands?.length ? <p className="mt-1 text-xs text-ink-muted">Physical demands: {sideHustle.workDemands.map(demandLabel).join(', ')}</p> : null}
           {sideHustle.employerId?.name ? <p className="mt-1 text-sm text-ink-muted">Posted by {sideHustle.employerId.name} <Badge tone="success">Verified employer</Badge></p> : null}
         </div>
         <FavoriteButton sideHustleId={sideHustle._id} className="shrink-0" />

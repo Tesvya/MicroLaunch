@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { disabilityLabel } from '../../../shared/accessibility'
 import { toast } from 'sonner'
 import { LuBot, LuPaperclip } from 'react-icons/lu'
 import { listIdVerifications, decideIdVerification, downloadIdFile } from '../../../services/admin/reviews.service'
@@ -46,7 +47,7 @@ const AdminIdVerifications = () => {
             </div>
             <div className="grid gap-5 lg:grid-cols-5">
               <div className="space-y-5 lg:col-span-2">
-                <InfoGrid cols={1} items={[{ label: 'Document type', value: DOC[v.documentType] || 'Document' }, { label: 'Submitted', value: new Date(v.submittedAt).toLocaleString() }, v.decidedAt ? { label: v.status === 'REJECTED' ? 'Rejected' : 'Decided', value: new Date(v.decidedAt).toLocaleString() } : { label: '', value: '' }]} />
+                <InfoGrid cols={1} items={[{ label: 'Document type', value: DOC[v.documentType] || 'Document' }, ...(v.documentType === 'PWD_ID' ? [{ label: 'Declared disability', value: (v.disabilityTypes || []).map(disabilityLabel).join(', ') || 'None given' }] : []), { label: 'Submitted', value: new Date(v.submittedAt).toLocaleString() }, v.decidedAt ? { label: v.status === 'REJECTED' ? 'Rejected' : 'Decided', value: new Date(v.decidedAt).toLocaleString() } : { label: '', value: '' }]} />
                 {v.ocr ? (
                   <Section title="Automatic check" icon={LuBot}>
                     <div className="rounded-xl border border-ink-faint/20 bg-canvas p-3">

@@ -7,6 +7,8 @@ const fileSchema = new mongoose.Schema({
 const s = new mongoose.Schema({
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
     status: { type: String, enum: ['PENDING', 'APPROVED', 'REJECTED'], default: 'PENDING' },
+    // Declared with the PWD ID and kept only while it is approved (see shared/accessibility.js). Visible to the person, admins and employers they apply to.
+    disabilityTypes: { type: [String], default: [] },
     documentType: { type: String, enum: ['PWD_ID', 'SENIOR_ID', 'SCHOOL_ID', 'OTHER'], default: 'OTHER' },
     // What the automatic check found. autoVerified = approved by the system without an admin.
     autoVerified: { type: Boolean, default: false },

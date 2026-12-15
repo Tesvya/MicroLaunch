@@ -5,6 +5,10 @@ import { downloadPwdFile } from '../../services/user/profile.service'
 import { Button } from '../ui/Button'
 import { SelectedFiles } from './SelectedFiles'
 import { Select } from '../ui/Input'
+import { CheckGroup } from '../ui/CheckGroup'
+import { DISABILITY_TYPES, disabilityLabel } from '../../shared/accessibility'
+import { updateDisabilityTypes } from '../../services/user/profile.service'
+import { toast } from 'sonner'
 
 import { MAX_FILES, acceptFor, hintFor, addFiles } from '../../shared/fileRules'
 export const DOCUMENT_TYPES = [
@@ -22,7 +26,9 @@ const BANNER = {
 }
 
 /** ID verification on My Profile. Photos are read automatically (OCR); anything unclear goes to an administrator. */
-export const PwdProof = ({ verification, files, onFiles, documentType, onDocumentType }) => {
+export const PwdProof = ({ verification, files, onFiles, documentType, onDocumentType, disabilityTypes = [], onDisabilityTypes = () => {}, onTypesSaved = () => {} }) => {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState([])
   const input = useRef(null)
   const [error, setError] = useState('')
   const banner = verification && BANNER[verification.status]
@@ -47,12 +53,35 @@ export const PwdProof = ({ verification, files, onFiles, documentType, onDocumen
         </div>
       ) : <p className="text-xs text-ink-muted">You must verify your account with a valid ID before you can apply. This keeps the platform safe for everyone.</p>}
       {verification?.files?.length ? <AttachmentList attachments={verification.files} download={downloadPwdFile} /> : null}
+      {verification?.documentType === 'PWD_ID' && verification.status !== 'REJECTED' ? (
+        <div className="rounded-xl border border-ink-faint/20 bg-surface p-3 text-sm">
+          <p className="font-medium text-ink-900">Your disability type</p>
+          {editing ? (
+            <div className="mt-2 space-y-2">
+              <CheckGroup options={DISABILITY_TYPES} value={draft} onChange={setDraft} />
+              <div className="flex gap-2">
+                <Button size="sm" onClick={async () => { try { const r = await updateDisabilityTypes(draft); onTypesSaved(r.data?.properties?.pwdVerification); setEditing(false); toast.success('Saved') } catch (e) { toast.error(e?.response?.data?.message || 'Could not save') } }} disabled={!draft.length}>Save</Button>
+                <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+              </div>
+            </div>
+          ) : (
+            <p className="mt-1 text-ink-muted">{(verification.disabilityTypes || []).map(disabilityLabel).join(', ') || 'Not set'} <button type="button" className="ml-2 underline" onClick={() => { setDraft(verification.disabilityTypes || []); setEditing(true) }}>Change</button></p>
+          )}
+          <p className="mt-2 text-xs text-ink-muted">Once your PWD ID is verified, work that needs something your disability rules out (for example driving with a visual impairment) is left out of your matches. You can still show every listing and apply to anything. Employers you apply to can see this type.</p>
+        </div>
+      ) : null}
       {needsProof ? (
         <div className="space-y-2">
           <label className="block text-sm font-medium text-ink-900">Which document are you uploading?
             <Select className="mt-1.5" value={documentType} onChange={(e) => onDocumentType(e.target.value)}>{DOCUMENT_TYPES.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}</Select>
           </label>
           <p className="text-xs text-ink-muted">Upload a clear photo (PNG or JPG) where your name is readable. The system reads it and approves it automatically if the ID type and your account name match. Only you and the admins can see it. It is sent when you save your profile.</p>
+          {documentType === 'PWD_ID' ? (
+            <div className="space-y-1.5">
+              <CheckGroup legend="Type of disability on your PWD ID (choose all that apply)" options={DISABILITY_TYPES} value={disabilityTypes} onChange={onDisabilityTypes} />
+              <p className="text-xs text-ink-muted">Used only to leave out work you cannot do, such as driving jobs for a visual impairment. Types such as intellectual or psychosocial never hide any job. Admins and the employers you apply to can see it.</p>
+            </div>
+          ) : null}
           <input ref={input} type="file" multiple accept={acceptFor('ID')} onChange={onPick} className="hidden" />
           <Button size="sm" variant="ghost" className="border border-ink-faint/30" onClick={() => input.current?.click()} disabled={files.length >= MAX_FILES}><LuPaperclip className="h-4 w-4" /> Attach files</Button>
           <p className="text-xs text-ink-muted">{hintFor('ID')}</p>

@@ -58,7 +58,7 @@ const pay = (a, amount, method = 'GCASH') => employer.req('POST', '/payments/pay
 const doneEntry = async (c, listing, amountEarned = 500) => (await c.req('POST', '/income/entries', { title: listing.title, sideHustleId: listing._id, amountEarned, hoursSpent: 4, status: 'COMPLETED' })).p.entry
 const notes = async (c) => (await c.req('GET', '/notifications')).p.notifications
 const png = () => new Blob([Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)])])
-const proof = () => { const f = new FormData(); f.append('documentType', 'PWD_ID'); f.append('files', png(), 'card.png'); return f }
+const proof = () => { const f = new FormData(); f.append('documentType', 'PWD_ID'); f.append('disabilityTypes', 'HEARING'); f.append('files', png(), 'card.png'); return f }
 const REASON = 'Please correct this and try again.'
 
 try {

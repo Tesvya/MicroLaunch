@@ -4,6 +4,8 @@ import { logActivity } from '../activitylogs/activitylogs.controller.js'
 import { createNotification } from '../notifications/notifications.controller.js'
 import { withFilledCounts } from '../applications/filledCounts.js'
 import Application from '../applications/models/application.model.js'
+import { verifiedTypes } from '../profile/disability.js'
+import { conflictsFor } from '../../shared/accessibility.js'
 import { isValidSubcategory, CATEGORIES, LEGACY_ALIASES } from '../../shared/categories.js'
 const subcategoryError = (category, subcategory) => (subcategory && !isValidSubcategory(category, subcategory) ? 'Choose a subcategory that belongs to the selected category.' : null)
 const norm = (arr) => (arr||[]).map((s)=>String(s).trim().toLowerCase()).filter(Boolean)
@@ -80,7 +82,15 @@ export const moderateSideHustle = async (req, res) => {
 // ── JOB SEEKERS ──────────────────────────────────────────────────────────────
 
 export const listActiveSideHustles = async (req, res) => {
-    try { const { category, subcategory, search } = req.query; const filter = { status: 'ACTIVE' }; if (category) { const cat = String(category).trim().toLowerCase(); const current = LEGACY_ALIASES[cat] || cat; filter.category = { $in: [current, ...Object.keys(LEGACY_ALIASES).filter((k) => LEGACY_ALIASES[k] === current)] } } if (subcategory) filter.subcategory = String(subcategory).trim().toLowerCase(); if (search) filter.title = { $regex: String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }; return res.status(200).json({ properties: { sideHustles: await withFilledCounts(await SideHustle.find(filter).populate('employerId', 'name').sort({ createdAt: -1 }).lean()) } }) }
+    try { const { category, subcategory, search } = req.query; const filter = { status: 'ACTIVE' }; if (category) { const cat = String(category).trim().toLowerCase(); const current = LEGACY_ALIASES[cat] || cat; filter.category = { $in: [current, ...Object.keys(LEGACY_ALIASES).filter((k) => LEGACY_ALIASES[k] === current)] } } if (subcategory) filter.subcategory = String(subcategory).trim().toLowerCase(); if (search) filter.title = { $regex: String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }; const found = await SideHustle.find(filter).populate('employerId', 'name').sort({ createdAt: -1 }).lean()
+        // For a verified PWD: say which jobs need something their disability rules out. Hidden unless they ask to see everything.
+        const types = req.user.roleId?.name === 'USER' ? await verifiedTypes(req.user._id) : []
+        let rows = found; let hiddenCount = 0
+        if (types.length) {
+            rows = found.map((l) => ({ ...l, accessConflicts: conflictsFor(types, l.workDemands) }))
+            if (req.query.showAll !== 'true') { const kept = rows.filter((l) => !l.accessConflicts.length); hiddenCount = rows.length - kept.length; rows = kept }
+        }
+        return res.status(200).json({ properties: { sideHustles: await withFilledCounts(rows), hiddenForAccessibility: hiddenCount } }) }
     catch (error) { return res.status(500).json({ message: error.message }) }
 }
 export const getSideHustleById = async (req, res) => {
@@ -91,6 +101,8 @@ export const getSideHustleById = async (req, res) => {
         // Job seekers only see live listings. Owners and admins can see their own / any listing in any state.
         if (role === 'USER' && s.status === 'DRAFT') return res.status(404).json({ message: 'Not found' })
         if (role === 'EMPLOYER' && String(s.employerId?._id) !== String(req.user._id)) return res.status(404).json({ message: 'Not found' })
-        return res.status(200).json({ properties: { sideHustle: (await withFilledCounts([s]))[0] } })
+        const out = (await withFilledCounts([s]))[0]
+        if (role === 'USER') { const types = await verifiedTypes(req.user._id); if (types.length) out.accessConflicts = conflictsFor(types, s.workDemands) }
+        return res.status(200).json({ properties: { sideHustle: out } })
     } catch (error) { return res.status(500).json({ message: error.message }) }
 }

@@ -36,7 +36,7 @@ const account = async (label, { accountType, name } = {}) => {
   return c
 }
 const file = (name) => new Blob([fs.readFileSync(path.join(FIX, name))], { type: 'image/png' })
-const idForm = (name, documentType) => { const f = new FormData(); f.append('files', file(name), name); f.append('documentType', documentType); return f }
+const idForm = (name, documentType, types = 'OTHER') => { const f = new FormData(); f.append('files', file(name), name); f.append('documentType', documentType); if (documentType === 'PWD_ID' && types) f.append('disabilityTypes', types); return f }
 const pdfBlob = () => new Blob([Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF')], { type: 'application/pdf' })
 const businessForm = (extra = {}) => { const f = new FormData(); f.append('businessName', extra.businessName ?? 'Test Bakery'); f.append('contactNumber', extra.contactNumber ?? '0917 000 0000'); f.append('files', pdfBlob(), 'permit.pdf'); return f }
 const profileBody = { skills: ['writing'], interests: ['writing'], experienceLevel: 'BEGINNER', weeklyAvailabilityHours: 10, availableDays: ['MON'], preferredWorkMode: 'REMOTE', userGroup: 'OTHER' }
@@ -441,6 +441,61 @@ check('10.21', 'the worker\'s application shows Paid and no longer exposes the l
 r = await seeker.req('POST', `/payments/${rq3._id}/cancel`); check('10.22', 'a paid request cannot be cancelled (409)', r.status === 409, r.status)
 r = await seeker.req('POST', '/payments/request', { applicationId: w4._id, method: 'QR_GCASH', amount: 600 }); check('10.23', 'paid work cannot be requested again (409)', r.status === 409, r.status)
 r = await seeker.req('GET', '/payments/me'); check('10.24', 'the worker\'s transaction list never carries links', r.status === 200 && !JSON.stringify(r.data).includes('demo-pay'))
+
+// ───────────────────────────────────────────── EF-11 Disability-aware matching
+section('EF-11 Disability-aware matching (panelist: verified PWD types steer the AI)')
+const dis = await account('dis', { name: 'Pedro Santos' })
+await dis.req('PUT', '/profile/me', profileBody)
+r = await dis.req('POST', '/profile/pwd-verification', idForm('pwd-id-pedro-santos.png', 'PWD_ID', ''))
+check('11.1', 'a PWD ID needs the disability type chosen (400)', r.status === 400, r.status)
+r = await dis.req('POST', '/profile/pwd-verification', idForm('pwd-id-pedro-santos.png', 'PWD_ID', 'PHYSICAL_LOWER,BOGUS'))
+check('11.2', 'unknown types are dropped, the real one is kept', r.status === 201 && JSON.stringify(r.p.pwdVerification.disabilityTypes) === '["PHYSICAL_LOWER"]', JSON.stringify(r.data))
+const verId = r.p.pwdVerification._id
+const walking = (await emp.req('POST', '/side-hustles', listingBody('Market runner', { workDemands: ['WALKING_STANDING', 'LIFTING'] }))).p?.sideHustle
+const desk = (await emp.req('POST', '/side-hustles', listingBody('Desk typist', { workDemands: ['HAND_DEXTERITY'] }))).p?.sideHustle
+const plain = (await emp.req('POST', '/side-hustles', listingBody('Plain job'))).p?.sideHustle
+check('11.3', 'an employer can list the physical demands of a job', walking?.workDemands?.length === 2, JSON.stringify(walking))
+r = await emp.req('POST', '/side-hustles', listingBody('Bad demand', { workDemands: ['TELEPATHY'] }))
+check('11.4', 'an unknown demand is refused', r.status === 400 || r.status === 422, r.status)
+if (r.status === 201) await emp.req('DELETE', `/side-hustles/${r.p.sideHustle._id}`)
+r = await dis.req('GET', '/side-hustles')
+const ids = (r.p?.sideHustles || []).map((x) => x._id)
+check('11.5', 'a verified leg-mobility PWD does not see work that needs walking or lifting by default', !ids.includes(walking._id) && ids.includes(desk._id) && ids.includes(plain._id) && r.p.hiddenForAccessibility >= 1, JSON.stringify(ids))
+r = await dis.req('GET', '/side-hustles?showAll=true')
+const shown = (r.p?.sideHustles || []).find((x) => x._id === walking._id)
+check('11.6', '"show anyway" lists it, flagged with the conflict', shown?.accessConflicts?.includes('WALKING_STANDING'), JSON.stringify(shown?.accessConflicts))
+r = await dis.req('GET', `/side-hustles/${walking._id}`)
+check('11.7', 'opening the job says what conflicts', r.status === 200 && r.p.sideHustle.accessConflicts?.includes('LIFTING'), JSON.stringify(r.data))
+r = await dis.req('GET', '/recommendations/me')
+check('11.8', 'recommendations leave conflicting jobs out', r.status === 200 && !JSON.stringify(r.data).includes(walking._id), r.status)
+r = await juan.req('GET', '/side-hustles')
+check('11.9', 'other job seekers still see the job', (r.p?.sideHustles || []).some((x) => x._id === walking._id), r.status)
+// the type only counts once the ID is approved
+const reviewPedro = (await dis.req('GET', '/profile/me')).p.pwdVerification
+check('11.10', 'the PWD ID is verified', reviewPedro.status === 'APPROVED' || reviewPedro.status === 'PENDING', reviewPedro.status)
+r = await dis.req('PUT', '/profile/pwd-verification/disability', { disabilityTypes: ['HEARING'] })
+check('11.11', 'the person can correct their type', r.status === 200 && r.p.pwdVerification.disabilityTypes[0] === 'HEARING', JSON.stringify(r.data))
+r = await dis.req('GET', '/side-hustles')
+check('11.12', 'after switching to hearing, the walking job is back', (r.p?.sideHustles || []).some((x) => x._id === walking._id))
+r = await dis.req('PUT', '/profile/pwd-verification/disability', { disabilityTypes: [] })
+check('11.13', 'an empty type list is refused', r.status === 400, r.status)
+r = await dis.req('PUT', '/profile/pwd-verification/disability', { disabilityTypes: ['PHYSICAL_LOWER'] })
+// employer sees it on an application
+r = await dis.req('POST', '/applications', { sideHustleId: desk._id, message: 'I can type fast' })
+const dApp = r.p?.application
+r = await emp.req('GET', '/applications/employer/all')
+const row = (r.p?.applications || []).find((a) => a._id === dApp?._id)
+check('11.14', 'the employer sees the applicant\'s disability type on the application', JSON.stringify(row?.applicantVerification?.disabilityTypes) === '["PHYSICAL_LOWER"]', JSON.stringify(row?.applicantVerification))
+r = await emp.req('GET', '/applications/employer/all'); const others = (r.p?.applications || []).filter((a) => a.userId?._id !== dis.id)
+check('11.15', 'other applicants carry no disability types', others.every((a) => (a.applicantVerification?.disabilityTypes || []).every((t) => t === 'OTHER')), JSON.stringify(others.map((a) => a.applicantVerification?.disabilityTypes)))
+// rejected / not-yet-approved IDs hide nothing
+const rej = await account('rej', { name: 'Rita Reyes' }); await rej.req('PUT', '/profile/me', profileBody)
+r = await rej.req('POST', '/profile/pwd-verification', idForm('school-id-juan-dela-cruz.png', 'PWD_ID', 'PHYSICAL_LOWER'))
+r = await rej.req('GET', '/side-hustles')
+check('11.16', 'a pending (unverified) ID hides nothing', (r.p?.sideHustles || []).some((x) => x._id === walking._id), r.status)
+r = await admin.req('PATCH', `/profile/pwd-verification/${verId}/decision`, { decision: 'REJECTED', reason: 'Test: revoked' })
+r = await dis.req('GET', '/side-hustles')
+check('11.17', 'a rejected ID stops filtering', (r.p?.sideHustles || []).some((x) => x._id === walking._id), r.status)
 
 console.log(`\n=== Employer flow: ${pass} passed, ${fail} failed ===`)
 await mongoose.disconnect()

@@ -53,3 +53,25 @@ export const LISTINGS = [
     L('Garden and Yard Helper', 'home services', 'gardening', 2, 'Water plants, trim hedges and keep the yard tidy for a few homes in the neighborhood.', ['gardening'], 'NONE', 8, 'ONSITE', 'Baguio City', 'HOURLY', 80, 110, ['UNEMPLOYED', 'PART_TIME_WORKER', 'SENIOR_CITIZEN', 'PWD']),
     L('Friendly Companion for Seniors', 'home services', 'senior companion', 2, 'Spend a few hours chatting, reading and walking with an elderly neighbor. Non-medical; no nursing needed.', ['communication'], 'NONE', 6, 'ONSITE', 'Iloilo City', 'HOURLY', 90, 130, ['STUDENT', 'UNEMPLOYED', 'PART_TIME_WORKER'])
 ]
+
+// Physical demands of the sample jobs (see src/shared/accessibility.js). Only genuine requirements are listed.
+const DEMANDS = {
+    'Local Food Delivery Rider': ['DRIVING', 'FIELD_TRAVEL'],
+    'Grocery and Errand Runner': ['WALKING_STANDING', 'FIELD_TRAVEL', 'LIFTING'],
+    'Weekend Parcel Packer': ['WALKING_STANDING', 'HAND_DEXTERITY'],
+    'Event Setup and Teardown Crew': ['LIFTING', 'WALKING_STANDING'],
+    'Event Usher and Registration Staff': ['WALKING_STANDING', 'SPEAKING'],
+    'Weekend Store Assistant': ['WALKING_STANDING', 'SPEAKING'],
+    'Weekend Food Stall Helper': ['WALKING_STANDING', 'LIFTING'],
+    'Part-Time House Cleaner': ['WALKING_STANDING', 'LIFTING'],
+    'Pet Sitter and Dog Walker': ['WALKING_STANDING'],
+    'Garden and Yard Helper': ['LIFTING', 'WALKING_STANDING'],
+    'Customer Survey Interviewer': ['SPEAKING', 'WALKING_STANDING', 'FIELD_TRAVEL'],
+    'Chat Support Agent (Part-Time)': ['CLEAR_VISION'],
+    'Online English Tutor (Part-Time)': ['SPEAKING', 'HEARING_CALLS'],
+    'Interview Transcriber': ['HEARING_CALLS'],
+    'Product Photographer for Local Sellers': ['CLEAR_VISION', 'HEARING_CALLS'].slice(0, 1),
+    'Alterations and Sewing Helper': ['HAND_DEXTERITY', 'CLEAR_VISION'],
+    'Handmade Soap and Candle Packer': ['HAND_DEXTERITY']
+}
+for (const l of LISTINGS) if (DEMANDS[l.title]) l.workDemands = DEMANDS[l.title]

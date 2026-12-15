@@ -1,18 +1,20 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '../ui/Button'
+import { CheckGroup } from '../ui/CheckGroup'
+import { WORK_DEMANDS } from '../../shared/accessibility'
 import { Field, Input, Textarea, Select } from '../ui/Input'
 import { AddressInput } from '../ui/AddressInput'
 import { CATEGORIES, subcategoriesOf } from '../../shared/categories'
 import { EXPERIENCE_LEVELS } from '../../shared/experience'
 import { ExperienceGuide } from './ExperienceGuide'
-const emptyForm = { title:'',description:'',requiredSkills:'',category:'',subcategory:'',experienceLevelRequired:'NONE',estimatedWeeklyHours:0,workMode:'REMOTE',location:'',payType:'PER_TASK',payAmountMin:0,payAmountMax:0,openings:1,status:'ACTIVE' }
+const emptyForm = { title:'',description:'',requiredSkills:'',category:'',subcategory:'',experienceLevelRequired:'NONE',estimatedWeeklyHours:0,workMode:'REMOTE',location:'',payType:'PER_TASK',payAmountMin:0,payAmountMax:0,openings:1,status:'ACTIVE',workDemands:[] }
 export const ListingForm = ({ initial, onSubmit, onCancel }) => {
   const [form, setForm] = useState(initial ? { ...emptyForm, ...initial, requiredSkills:(initial.requiredSkills||[]).join(', '), category:(initial.category||[])[0]||'', subcategory: initial.subcategory||'' } : emptyForm)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const handleSubmit = async (e) => {
     e.preventDefault(); setIsSubmitting(true)
-    try { await onSubmit({ ...form, requiredSkills: form.requiredSkills.split(',').map((s)=>s.trim()).filter(Boolean), category: form.category ? [form.category] : [], subcategory: form.category ? form.subcategory : '', estimatedWeeklyHours: Number(form.estimatedWeeklyHours)||0, payAmountMin: Number(form.payAmountMin)||0, payAmountMax: Number(form.payAmountMax)||0, openings: Math.max(1, Math.floor(Number(form.openings)||1)) }) }
+    try { await onSubmit({ ...form, requiredSkills: form.requiredSkills.split(',').map((s)=>s.trim()).filter(Boolean), category: form.category ? [form.category] : [], subcategory: form.category ? form.subcategory : '', estimatedWeeklyHours: Number(form.estimatedWeeklyHours)||0, payAmountMin: Number(form.payAmountMin)||0, payAmountMax: Number(form.payAmountMax)||0, openings: Math.max(1, Math.floor(Number(form.openings)||1)), workDemands: form.workDemands || [] }) }
     catch (e) { toast.error(e?.response?.data?.message||'Could not save listing') }
     finally { setIsSubmitting(false) }
   }
@@ -38,6 +40,10 @@ export const ListingForm = ({ initial, onSubmit, onCancel }) => {
         <Field label="Pay type"><Select value={form.payType} onChange={(e)=>setForm({...form,payType:e.target.value})}><option value="HOURLY">Hourly</option><option value="PER_TASK">Per task</option><option value="FIXED">Fixed</option><option value="COMMISSION">Commission</option></Select></Field>
         <Field label="Pay min (PHP)"><Input type="number" min="0" value={form.payAmountMin} onChange={(e)=>setForm({...form,payAmountMin:e.target.value})} /></Field>
         <Field label="Pay max (PHP)"><Input type="number" min="0" value={form.payAmountMax} onChange={(e)=>setForm({...form,payAmountMax:e.target.value})} /></Field>
+      </div>
+      <div className="space-y-1">
+        <CheckGroup legend="Physical demands of the job (optional)" options={WORK_DEMANDS} value={form.workDemands || []} onChange={(v)=>setForm({...form,workDemands:v})} />
+        <p className="text-xs text-ink-muted">Tick only what the job genuinely cannot be done without. Verified workers with a disability that rules one out will not be shown this job by default. They can still choose to see it and apply. Leave empty when unsure.</p>
       </div>
       <Field label="Applicants needed" hint="How many people you plan to approve. The listing closes automatically once all openings are filled."><Input type="number" min="1" max="1000" value={form.openings ?? ''} onChange={(e)=>setForm({...form,openings:e.target.value})} required /></Field>
       <Field label="Status"><Select value={form.status} onChange={(e)=>setForm({...form,status:e.target.value})}><option value="ACTIVE">Active</option><option value="DRAFT">Draft</option><option value="CLOSED">Closed</option></Select></Field>

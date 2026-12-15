@@ -1,7 +1,7 @@
 import mongoose from 'mongoose'
 const sideHustleSchema = new mongoose.Schema({
     title: { type: String, required: true, trim: true }, description: { type: String, required: true },
-    requiredSkills: { type: [String], default: [] }, category: { type: [String], default: [] }, subcategory: { type: String, default: '', trim: true, lowercase: true },
+    requiredSkills: { type: [String], default: [] }, category: { type: [String], default: [] }, workDemands: { type: [String], default: [] }, subcategory: { type: String, default: '', trim: true, lowercase: true },
     experienceLevelRequired: { type: String, enum: ['NONE','BEGINNER','INTERMEDIATE','EXPERIENCED'], default: 'NONE' },
     estimatedWeeklyHours: { type: Number, default: 0, min: 0 },
     workMode: { type: String, enum: ['REMOTE','ONSITE','HYBRID'], default: 'REMOTE' },

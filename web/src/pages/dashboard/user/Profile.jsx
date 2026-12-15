@@ -37,6 +37,7 @@ const MyRatings = () => {
 }
 const Profile = () => {
   const { pwdVerification, fetchProfile, saveProfile, submitProof } = useProfileStore()
+  const [disabilityTypes, setDisabilityTypes] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const { register, control, handleSubmit, reset, watch, setValue } = useForm({ defaultValues: { bio:'',skills:[],interests:[],qualifications:'',experienceLevel:'NONE',weeklyAvailabilityHours:0,availableDays:[],preferredWorkMode:'ANY',userGroup:'OTHER',monthlyIncomeGoal:0,savingsGoal:0,location:'' } })
@@ -53,10 +54,11 @@ const Profile = () => {
     const needsProof = data.userGroup === 'PWD' && (!pwdVerification || pwdVerification.status === 'REJECTED')
     if (needsProof && proofFiles.length === 0) { toast.error('Attach your PWD ID first'); return }
     if (needsProof && documentType !== 'PWD_ID') { toast.error('To choose PWD, upload a PWD ID'); return }
+    if (sendingProof && documentType === 'PWD_ID' && disabilityTypes.length === 0) { toast.error('Choose your type of disability'); return }
     setIsSaving(true)
     try {
       let verified = false
-      if (sendingProof) { const r = await submitProof(proofFiles, documentType); verified = r.data?.properties?.pwdVerification?.status === 'APPROVED'; setProofFiles([]) }
+      if (sendingProof) { const r = await submitProof(proofFiles, documentType, disabilityTypes); verified = r.data?.properties?.pwdVerification?.status === 'APPROVED'; setProofFiles([]) }
       await saveProfile({ ...data, weeklyAvailabilityHours: Number(data.weeklyAvailabilityHours)||0, monthlyIncomeGoal: Number(data.monthlyIncomeGoal)||0, savingsGoal: Number(data.savingsGoal)||0 }); toast.success(sendingProof ? (verified ? 'Profile saved. Your ID was verified automatically.' : 'Profile saved. Your ID was sent to an administrator to check.') : 'Profile saved') }
     catch (e) { toast.error(e?.response?.data?.message || 'Could not save profile') }
     finally { setIsSaving(false) }
@@ -71,7 +73,7 @@ const Profile = () => {
           <Field label="Short bio"><Textarea placeholder="Tell us a bit about yourself" {...register('bio')} /></Field>
           <Field label="Education" hint="Your highest education, course or certificate"><Input placeholder="e.g. BS Information Technology, TESDA NC II" {...register('qualifications')} /></Field>
           <Field label="I am currently a..."><Select {...register('userGroup')}><option value="STUDENT">Student</option><option value="FREELANCER">Freelancer</option><option value="UNEMPLOYED">Unemployed / Job seeker</option><option value="PART_TIME_WORKER">Part-time worker</option><option value="SENIOR_CITIZEN">Senior citizen</option><option value="PWD">Person with Disability (PWD)</option><option value="OTHER">Other</option></Select></Field>
-          <PwdProof verification={pwdVerification} files={proofFiles} onFiles={setProofFiles} documentType={documentType} onDocumentType={setDocumentType} />
+          <PwdProof verification={pwdVerification} files={proofFiles} onFiles={setProofFiles} documentType={documentType} onDocumentType={setDocumentType} disabilityTypes={disabilityTypes} onDisabilityTypes={setDisabilityTypes} onTypesSaved={() => fetchProfile()} />
           <Field label="Location" hint="Start typing your city or barangay and pick from the suggestions"><Controller control={control} name="location" render={({ field }) => <AddressInput value={field.value || ''} onChange={field.onChange} placeholder="e.g. Cebu City" />} /></Field>
         </Card>
         <Card className="space-y-4">

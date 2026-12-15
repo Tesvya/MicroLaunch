@@ -5,6 +5,8 @@ import RecommendationLog from './models/recommendation-log.model.js'
 import { rankSideHustlesHybrid } from '../ml/hybridEngine.js'
 import { getMetrics } from '../ml/modelLoader.js'
 import { withFilledCounts } from '../applications/filledCounts.js'
+import { verifiedTypes } from '../profile/disability.js'
+import { conflictsFor } from '../../shared/accessibility.js'
 // Weak matches are not recommended (they stay visible under Browse)
 const MIN_RECOMMENDED_SCORE = 40
 export const getMyRecommendations = async (req, res) => {
@@ -16,7 +18,10 @@ export const getMyRecommendations = async (req, res) => {
             const NEEDS = { PWD: 'PWD_ID', SENIOR_CITIZEN: 'SENIOR_ID', STUDENT: 'SCHOOL_ID' } // each protected group needs the matching approved ID
             if (NEEDS[profile.userGroup] && !(await PwdVerification.exists({ userId: req.user._id, status: 'APPROVED', documentType: NEEDS[profile.userGroup] }))) profile.userGroup = 'OTHER'
         }
-        const listings = await withFilledCounts(await SideHustle.find({ status: 'ACTIVE' }).lean())
+        // Work the person's verified disability makes impossible is left out of their matches (Browse can still show it)
+        const types = await verifiedTypes(req.user._id)
+        const all = await SideHustle.find({ status: 'ACTIVE' }).lean()
+        const listings = await withFilledCounts(types.length && req.query.includeAll !== 'true' ? all.filter((l) => !conflictsFor(types, l.workDemands).length) : all)
         const ranked = rankSideHustlesHybrid(profile, listings, Number.isFinite(Number(req.query.minScore)) && req.query.minScore !== undefined ? Number(req.query.minScore) : MIN_RECOMMENDED_SCORE)
         const top = ranked.slice(0, Number(req.query.limit)||20)
         if (top.length) RecommendationLog.insertMany(top.map((e)=>({ userId: req.user._id, sideHustleId: e.listing._id, score: e.score, breakdown: e.breakdown }))).catch(()=>{})

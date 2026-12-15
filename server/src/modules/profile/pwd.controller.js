@@ -7,6 +7,7 @@ import { logActivity } from '../activitylogs/activitylogs.controller.js'
 import { detectFileType, unsupportedMessage, cleanFileName } from '../applications/fileTypes.js'
 import { attachmentHeader } from '../applications/applications.controller.js'
 import { verifyDocuments, DOCUMENT_TYPES } from './idOcr.js'
+import { parseTypes } from '../../shared/accessibility.js'
 
 const ALREADY = 'Your ID is already verified or waiting for review.'
 
@@ -15,6 +16,8 @@ export const submitPwdProof = async (req, res) => {
     let newIds = []
     try {
         const documentType = DOCUMENT_TYPES.includes(req.body.documentType) ? req.body.documentType : 'OTHER'
+        const disabilityTypes = documentType === 'PWD_ID' ? parseTypes(req.body.disabilityTypes) : []
+        if (documentType === 'PWD_ID' && !disabilityTypes.length) return res.status(400).json({ message: 'Choose your type of disability so work that cannot suit you can be left out of your matches. Employers you apply to will see it.' })
         if (!req.files?.length) return res.status(400).json({ message: 'Attach a photo or scan of your ID or supporting document.' })
         const checked = []
         for (const f of req.files) {
@@ -33,7 +36,7 @@ export const submitPwdProof = async (req, res) => {
         // Only a missing or REJECTED record matches. Any other record trips the unique index (11000), even in a race.
         const verification = await PwdVerification.findOneAndUpdate(
             { userId, status: 'REJECTED' },
-            { $set: { status: auto ? 'APPROVED' : 'PENDING', documentType, autoVerified: auto, ocr, files: docs.map((d) => ({ fileId: d._id, originalName: d.originalName, mimeType: d.mimeType, size: d.size })), rejectionReason: '', submittedAt: new Date(), decidedAt: auto ? new Date() : null, decidedBy: null } },
+            { $set: { status: auto ? 'APPROVED' : 'PENDING', documentType, disabilityTypes, autoVerified: auto, ocr, files: docs.map((d) => ({ fileId: d._id, originalName: d.originalName, mimeType: d.mimeType, size: d.size })), rejectionReason: '', submittedAt: new Date(), decidedAt: auto ? new Date() : null, decidedBy: null } },
             { new: true, upsert: true }
         )
         const keep = newIds
@@ -76,13 +79,14 @@ export const decidePwdVerification = async (req, res) => {
     try {
         const { decision } = req.body
         const reason = String(req.body.reason || '').trim().slice(0, 500)
+        const fixedTypes = Array.isArray(req.body.disabilityTypes) ? parseTypes(req.body.disabilityTypes) : null // an admin may correct the declared types while deciding
         if (!['APPROVED', 'REJECTED'].includes(decision)) return res.status(400).json({ message: 'Invalid decision' })
         if (decision === 'REJECTED' && reason.length < 10) return res.status(400).json({ message: 'Please give a reason for the rejection (at least 10 characters).' })
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Verification not found' })
         const v = await PwdVerification.findOneAndUpdate(
             // An admin decides pending IDs, and may also revoke an approval (for example one the automatic check let through by mistake)
             { _id: req.params.id, $or: [{ status: 'PENDING' }, ...(decision === 'REJECTED' ? [{ status: 'APPROVED' }] : [])] },
-            { $set: { status: decision, autoVerified: false, rejectionReason: decision === 'REJECTED' ? reason : '', decidedAt: new Date(), decidedBy: req.user._id } },
+            { $set: { ...(fixedTypes && decision === 'APPROVED' ? { disabilityTypes: fixedTypes } : {}), status: decision, autoVerified: false, rejectionReason: decision === 'REJECTED' ? reason : '', decidedAt: new Date(), decidedBy: req.user._id } },
             { new: true }
         ).populate('userId', 'name email')
         if (!v) return res.status(409).json({ message: 'This verification was not found or has already been decided' })
@@ -95,5 +99,17 @@ export const decidePwdVerification = async (req, res) => {
         }
         await logActivity({ adminId: req.user._id, activity: `${decision === 'APPROVED' ? 'Approved' : 'Rejected'} ID verification of ${v.userId?.name || 'a deleted user'}`, module: 'VERIFICATION' })
         return res.status(200).json({ message: 'Verification updated', properties: { verification: v } })
+    } catch (error) { return res.status(500).json({ message: error.message }) }
+}
+
+/** The person updates the disability types on their PWD ID (for example if they only chose some). The change is logged for admins. */
+export const updateMyDisabilityTypes = async (req, res) => {
+    try {
+        const types = parseTypes(req.body.disabilityTypes)
+        if (!types.length) return res.status(400).json({ message: 'Choose at least one type.' })
+        const v = await PwdVerification.findOneAndUpdate({ userId: req.user._id, status: { $in: ['PENDING', 'APPROVED'] }, documentType: 'PWD_ID' }, { $set: { disabilityTypes: types } }, { new: true })
+        if (!v) return res.status(404).json({ message: 'Submit your PWD ID first.' })
+        await logActivity({ adminId: req.user._id, activity: `${req.user.name} updated the disability types on their PWD ID`, module: 'VERIFICATION' })
+        return res.status(200).json({ message: 'Saved', properties: { pwdVerification: v } })
     } catch (error) { return res.status(500).json({ message: error.message }) }
 }

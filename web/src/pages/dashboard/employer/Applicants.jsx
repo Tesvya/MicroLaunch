@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { disabilityLabel } from '../../../shared/accessibility'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { LuChevronDown, LuChevronUp, LuBadgeCheck, LuClock, LuMessageSquare, LuPaperclip, LuClipboardCheck, LuStar } from 'react-icons/lu'
@@ -95,7 +96,7 @@ const EmployerApplicants = () => {
                   <p className="text-sm text-ink-muted">Applied for <span className="font-medium text-ink-900">{sh?.title}</span> &middot; {new Date(app.applicationDate).toLocaleDateString()}{sh?.openings ? <> &middot; {app.approvedCount} of {sh.openings} openings filled</> : null}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {v?.status === 'APPROVED' ? <Badge tone="success"><LuBadgeCheck className="mr-1 h-3 w-3" />ID verified{v.autoVerified ? ' (automatic)' : ''}</Badge> : null}
+                  {v?.status === 'APPROVED' ? <Badge tone="success"><LuBadgeCheck className="mr-1 h-3 w-3" />ID verified{v.autoVerified ? ' (automatic)' : ''}</Badge> : null}{v?.disabilityTypes?.length ? <Badge tone="neutral">PWD: {v.disabilityTypes.map(disabilityLabel).join(', ')}</Badge> : null}
                   {app.workerRatings?.summary?.count ? <Badge tone="amber"><LuStar className="mr-1 h-3 w-3 fill-amber-500" />{app.workerRatings.summary.average.toFixed(1)} ({app.workerRatings.summary.count})</Badge> : null}
                   {paid ? <Badge tone="success">Paid {peso(app.payment.amount)}</Badge> : paying ? <Badge tone="amber"><LuClock className="mr-1 h-3 w-3" />Payment pending</Badge> : null}
                   <Badge tone={TONE[app.applicationStatus] || 'neutral'}>{LABEL[app.applicationStatus] || app.applicationStatus}</Badge>
