@@ -8,7 +8,7 @@ export const CategoryBadges = ({ sideHustle }) => {
   return (
     <>
       <Badge tone="neutral">{categoryLabel(cat)}</Badge>
-      {sideHustle.subcategory ? <Badge tone="neutral">{subcategoryLabel(cat, sideHustle.subcategory)}</Badge> : null}
+      {sideHustle.subcategory ? <Badge tone="neutral">{subcategoryLabel(cat, sideHustle.subcategory, sideHustle.subcategoryOther)}</Badge> : null}
     </>
   )
 }

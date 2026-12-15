@@ -2,6 +2,8 @@ import express from 'express'
 import { payWorker } from './payouts.controller.js'
 import { capturePaypal,paymongoWebhook,listMyTransactions,listEmployerTransactions,listAllTransactions,verifyPayment } from './payments.controller.js'
 import { getDemoPayment, confirmDemoPayment, declineDemoPayment, cancelDemoPayment, requestWorkerPayment } from './demo.controller.js'
+import { getMyQr, saveMyQr, deleteMyQr, getMyQrImage, getPaymentQrImage, confirmQrPayment } from './qr.controller.js'
+import { parseAttachments } from '../applications/uploads.js'
 import { guard } from '../../shared/middlewares/guard.js'
 import { requireVerifiedEmployer } from '../employers/verifiedEmployer.js'
 import { objectIdParam } from '../../shared/middlewares/objectIdParam.js'
@@ -16,6 +18,13 @@ r.get('/demo/:token',getDemoPayment)
 r.post('/demo/:token/confirm',confirmDemoPayment)
 r.post('/demo/:token/decline',declineDemoPayment)
 r.post('/request',guard(['USER']),requestWorkerPayment)
+// The worker's own payment QR code (upload once; employers scan it to pay)
+r.get('/qr/me',guard(['USER']),getMyQr)
+r.put('/qr/me',guard(['USER']),parseAttachments,saveMyQr)
+r.delete('/qr/me',guard(['USER']),deleteMyQr)
+r.get('/qr/me/image',guard(['USER']),getMyQrImage)
+r.get('/:id/qr',guard(['EMPLOYER','USER','ADMIN']),getPaymentQrImage)
+r.post('/:id/confirm',guard(['EMPLOYER']),requireVerifiedEmployer,confirmQrPayment)
 r.post('/:id/cancel',guard(['EMPLOYER','USER']),cancelDemoPayment)
 r.post('/:id/verify',guard(['USER','EMPLOYER','ADMIN']),verifyPayment)
 r.get('/paypal/capture',capturePaypal)

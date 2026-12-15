@@ -28,4 +28,5 @@ export const aliasCategories = (list) => [...new Set((Array.isArray(list) ? list
 /** Lower-cases, maps old names, drops anything not on the list, and removes repeats. */
 export const normalizeCategories = (list) => [...new Set((Array.isArray(list) ? list : []).map(canon).filter((v) => CATEGORIES.includes(v)))]
 export const subcategoriesOf = (category) => CATEGORY_TREE.find((x) => x.value === canon(category))?.subcategories.map((s) => s.value) || []
-export const isValidSubcategory = (category, sub) => subcategoriesOf(category).includes(String(sub).trim().toLowerCase())
+export const OTHER_SUBCATEGORY = 'other' // every category also accepts "Other" (the employer can describe it)
+export const isValidSubcategory = (category, sub) => { const s = String(sub).trim().toLowerCase(); const subs = subcategoriesOf(category); return subs.includes(s) || (subs.length > 0 && s === OTHER_SUBCATEGORY) }

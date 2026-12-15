@@ -102,7 +102,7 @@ const SideHustleDetail = () => {
         <p className="text-sm leading-relaxed text-ink-900">{sideHustle.description}</p>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="flex items-start gap-2"><LuWallet className="mt-0.5 h-4 w-4 text-ink-faint" /><div><p className="text-xs text-ink-muted">Pay</p><p className="text-sm font-medium text-success-600">{formatPay(sideHustle)}</p></div></div>
-          <div className="flex items-start gap-2"><LuClock className="mt-0.5 h-4 w-4 text-ink-faint" /><div><p className="text-xs text-ink-muted">Estimated hours/week</p><p className="text-sm font-medium text-ink-900">{sideHustle.estimatedWeeklyHours || 'Flexible'}</p></div></div>
+          <div className="flex items-start gap-2"><LuClock className="mt-0.5 h-4 w-4 text-ink-faint" /><div><p className="text-xs text-ink-muted">Estimated hours/week</p><p className="text-sm font-medium text-ink-900">{sideHustle.estimatedWeeklyHours ? (sideHustle.hoursUnit === 'DAY' ? `${sideHustle.hoursValue} per day (about ${sideHustle.estimatedWeeklyHours} a week)` : sideHustle.estimatedWeeklyHours) : 'Flexible'}</p></div></div>
           <div className="flex items-start gap-2"><LuMapPin className="mt-0.5 h-4 w-4 text-ink-faint" /><div><p className="text-xs text-ink-muted">Location</p><p className="text-sm font-medium text-ink-900">{sideHustle.location || 'Remote'}</p></div></div>
         </div>
         {sideHustle.requiredSkills?.length ? (

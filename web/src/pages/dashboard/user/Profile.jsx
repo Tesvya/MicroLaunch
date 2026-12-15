@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { weeklyHours } from '../../../shared/hours'
+import { PaymentQrCard } from '../../../components/payments/PaymentQrCard'
 import { useForm, Controller } from 'react-hook-form'
 import { toast } from 'sonner'
 import { LuPlus, LuX } from 'react-icons/lu'
@@ -40,14 +42,14 @@ const Profile = () => {
   const [disabilityTypes, setDisabilityTypes] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
-  const { register, control, handleSubmit, reset, watch, setValue } = useForm({ defaultValues: { bio:'',skills:[],interests:[],qualifications:'',experienceLevel:'NONE',weeklyAvailabilityHours:0,availableDays:[],preferredWorkMode:'ANY',userGroup:'OTHER',monthlyIncomeGoal:0,savingsGoal:0,location:'' } })
+  const { register, control, handleSubmit, reset, watch, setValue } = useForm({ defaultValues: { bio:'',skills:[],interests:[],qualifications:'',experienceLevel:'NONE',weeklyAvailabilityHours:0,hoursUnit:'WEEK',hoursValue:0,availableDays:[],preferredWorkMode:'ANY',userGroup:'OTHER',monthlyIncomeGoal:0,savingsGoal:0,location:'' } })
   const [proofFiles, setProofFiles] = useState([])
   const group = watch('userGroup')
   const [documentType, setDocumentType] = useState('OTHER')
   const proofOpen = !pwdVerification || pwdVerification.status === 'REJECTED'
   useEffect(() => { if (proofOpen) setDocumentType(DOCUMENT_FOR_GROUP[group] || 'OTHER') }, [group, proofOpen])
   const selectedDays = watch('availableDays')
-  useEffect(() => { fetchProfile().then((r) => { const e = r.data?.properties?.profile; if (e) reset(e) }).finally(() => setIsLoading(false)) }, [])
+  useEffect(() => { fetchProfile().then((r) => { const e = r.data?.properties?.profile; if (e) reset({ ...e, hoursUnit: e.hoursUnit || 'WEEK', hoursValue: e.hoursValue || e.weeklyAvailabilityHours || 0 }) }).finally(() => setIsLoading(false)) }, [])
   const toggleDay = (day) => setValue('availableDays', selectedDays.includes(day) ? selectedDays.filter((d) => d !== day) : [...selectedDays, day])
   const onSubmit = async (data) => {
     const sendingProof = proofOpen && proofFiles.length > 0
@@ -59,7 +61,7 @@ const Profile = () => {
     try {
       let verified = false
       if (sendingProof) { const r = await submitProof(proofFiles, documentType, disabilityTypes); verified = r.data?.properties?.pwdVerification?.status === 'APPROVED'; setProofFiles([]) }
-      await saveProfile({ ...data, weeklyAvailabilityHours: Number(data.weeklyAvailabilityHours)||0, monthlyIncomeGoal: Number(data.monthlyIncomeGoal)||0, savingsGoal: Number(data.savingsGoal)||0 }); toast.success(sendingProof ? (verified ? 'Profile saved. Your ID was verified automatically.' : 'Profile saved. Your ID was sent to an administrator to check.') : 'Profile saved') }
+      await saveProfile({ ...data, hoursUnit: data.hoursUnit || 'WEEK', hoursValue: Number(data.hoursValue)||0, weeklyAvailabilityHours: weeklyHours(data.hoursValue, data.hoursUnit, data.availableDays?.length), monthlyIncomeGoal: Number(data.monthlyIncomeGoal)||0, savingsGoal: Number(data.savingsGoal)||0 }); toast.success(sendingProof ? (verified ? 'Profile saved. Your ID was verified automatically.' : 'Profile saved. Your ID was sent to an administrator to check.') : 'Profile saved') }
     catch (e) { toast.error(e?.response?.data?.message || 'Could not save profile') }
     finally { setIsSaving(false) }
   }
@@ -84,7 +86,7 @@ const Profile = () => {
         </Card>
         <Card className="space-y-4">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">Availability</h2>
-          <Field label="Hours you can commit per week"><Input type="number" min="0" max="168" {...register('weeklyAvailabilityHours')} /></Field>
+          <Field label="Hours you can commit" hint={watch('hoursUnit') === 'DAY' ? `About ${weeklyHours(watch('hoursValue'), 'DAY', selectedDays?.length)} hours a week, counted over the ${selectedDays?.length || 5} days you pick below (5 if none)` : 'Matching uses hours per week'}><div className="flex gap-2"><Input type="number" min="0" max="168" step="0.5" aria-label="Hours" {...register('hoursValue')} /><Select aria-label="Per day or per week" className="w-36" {...register('hoursUnit')}><option value="WEEK">per week</option><option value="DAY">per day</option></Select></div></Field>
           <Field label="Days you're generally free"><div className="flex flex-wrap gap-2">{DAYS.map((day) => <button key={day.value} type="button" onClick={() => toggleDay(day.value)} className={`rounded-xl border px-3.5 py-2 text-sm font-medium transition-colors ${selectedDays.includes(day.value) ? 'border-ink-900 bg-ink-900 text-white' : 'border-ink-faint/30 text-ink-muted hover:border-ink-900/40'}`}>{day.label}</button>)}</div></Field>
           <Field label="Preferred work mode"><Select {...register('preferredWorkMode')}><option value="ANY">No preference</option><option value="REMOTE">Remote</option><option value="ONSITE">Onsite</option><option value="HYBRID">Hybrid</option></Select></Field>
         </Card>
@@ -95,6 +97,7 @@ const Profile = () => {
         </Card>
         <Button type="submit" variant="accent" isLoading={isSaving}>Save profile</Button>
       </form>
+      <Card><h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">Get paid</h2><PaymentQrCard /></Card>
       <MyRatings />
     </div>
   )

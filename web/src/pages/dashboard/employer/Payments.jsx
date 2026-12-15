@@ -6,6 +6,7 @@ import { listEmployerPayments, checkPayment, cancelPayment } from '../../../serv
 import { Card, Badge } from '../../../components/ui/Card'
 import { Button } from '../../../components/ui/Button'
 import { DemoQrPanel } from '../../../components/payments/DemoQrPanel'
+import { QrPayPanel } from '../../../components/payments/QrPayPanel'
 
 const peso = (n) => `₱${Number(n || 0).toLocaleString('en-PH')}`
 const STATUS = { PENDING: { label: 'Waiting for payment', tone: 'amber' }, SUCCESS: { label: 'Paid and confirmed', tone: 'success' }, FAILED: { label: 'Failed', tone: 'danger' }, REFUNDED: { label: 'Refunded', tone: 'neutral' } }
@@ -46,18 +47,18 @@ const EmployerPayments = () => {
           <Card key={t._id}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="flex flex-wrap items-center gap-2"><p className="font-semibold tabular-nums text-ink-900">{peso(t.amount)}</p><Badge tone={st.tone}>{st.label}</Badge><Badge tone="neutral">{t.provider === 'DEMO_QR' ? `${t.method.replace('QR_', '')} (QR demo)` : t.method.replace('MOCK_', 'Simulated ')}</Badge></div>
+                <div className="flex flex-wrap items-center gap-2"><p className="font-semibold tabular-nums text-ink-900">{peso(t.amount)}</p><Badge tone={st.tone}>{st.label}</Badge><Badge tone="neutral">{t.provider === 'WORKER_QR' ? `${t.method.replace('QR_', '')} QR` : t.provider === 'DEMO_QR' ? `${t.method.replace('QR_', '')} (QR demo)` : t.method.replace('MOCK_', 'Simulated ')}</Badge></div>
                 <p className="mt-1 text-sm text-ink-900">{t.userId?.name || 'Deleted user'} &middot; {t.applicationId?.sideHustleId?.title || 'Side-hustle'}</p>
                 <p className="mt-1 text-xs text-ink-muted">{t.referenceNumber} &middot; {new Date(t.createdAt).toLocaleString()}{t.completedAt ? ` · confirmed ${new Date(t.completedAt).toLocaleString()}` : ''}</p>
               </div>
-              {t.status === 'PENDING' && t.provider !== 'DEMO_QR' ? (
+              {t.status === 'PENDING' && t.provider !== 'DEMO_QR' && t.provider !== 'WORKER_QR' ? (
                 <div className="flex gap-2">
                   {t.checkoutUrl ? <a href={t.checkoutUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-3 py-1.5 text-sm font-medium text-ink-900 hover:bg-amber-400"><LuExternalLink className="h-3.5 w-3.5" /> Pay now</a> : null}
                   <Button size="sm" variant="ghost" className="border border-ink-faint/30" isLoading={busyId === t._id} onClick={() => check(t._id)}><LuRefreshCw className="h-3.5 w-3.5" /> Check status</Button>
                 </div>
               ) : null}
             </div>
-          {t.status === 'PENDING' && t.provider === 'DEMO_QR' && t.requestedBy === 'WORKER' ? (
+          {t.status === 'PENDING' && t.provider === 'WORKER_QR' ? <QrPayPanel tx={t} onChange={load} /> : t.status === 'PENDING' && t.provider === 'DEMO_QR' && t.requestedBy === 'WORKER' ? (
             <div className="mt-4 space-y-3 rounded-xl border border-amber-500/30 bg-amber-100/30 p-4">
               <p className="text-sm text-ink-900"><b>{t.userId?.name}</b> asked to be paid <b>{peso(t.amount)}</b> for this verified work. Scan the QR code on their screen with your phone, check the amount and press <b>Approve payment</b>. <span className="text-ink-muted">Demo only: no real money moves.</span></p>
               <div className="flex flex-wrap gap-2">

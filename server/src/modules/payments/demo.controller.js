@@ -9,6 +9,8 @@ import { createNotification } from '../notifications/notifications.controller.js
 import { logActivity } from '../activitylogs/activitylogs.controller.js'
 import { publicClientUrl } from '../../shared/utils/urls.js'
 import { markSuccess, peso } from './payments.controller.js'
+import PaymentQr from './models/payment-qr.model.js'
+import { QR_METHOD, QR_LABEL } from './qr.controller.js'
 
 // QR demo checkout. The employer gets a QR code; scanning it opens an approval page (the "customer's phone").
 // Approving it confirms the payment exactly like a real gateway callback would: the transaction is marked paid and the
@@ -95,10 +97,7 @@ export const declineDemoPayment = async (req, res) => {
 export const requestWorkerPayment = async (req, res) => {
     let claimed = null, txId = null
     try {
-        if (!demoEnabled()) return res.status(400).json({ message: 'QR demo payments are turned off on this server.' })
         const { applicationId } = req.body
-        const method = String(req.body.method || 'QR_GCASH')
-        if (!Object.keys(BRAND).includes(method)) return res.status(400).json({ message: 'Choose GCash, Maya or PayPal' })
         const amount = Math.round(Number(req.body.amount) * 100) / 100
         if (!(amount > 0) || amount > MAX_AMOUNT) return res.status(400).json({ message: `Enter an amount between 1 and ${MAX_AMOUNT.toLocaleString('en-PH')}` })
         if (!mongoose.isValidObjectId(applicationId)) return res.status(404).json({ message: 'Application not found' })
@@ -106,6 +105,10 @@ export const requestWorkerPayment = async (req, res) => {
         if (!app || !app.sideHustleId) return res.status(404).json({ message: 'Application not found' })
         if (app.applicationStatus !== 'COMPLETED') return res.status(409).json({ message: 'You can request payment after the employer verifies your finished work.' })
         const l = app.sideHustleId
+        // The payment goes to the worker's own uploaded QR code, so they must have uploaded one
+        const qr = await PaymentQr.findOne({ userId: req.user._id }).select('provider').lean()
+        if (!qr) return res.status(409).json({ message: 'Upload your payment QR code on your profile first. The employer scans it to pay you.' })
+        const method = QR_METHOD[qr.provider]
         // A fixed-price job has one agreed price; for other pay types the employer sees the amount before approving and can decline
         if (l.payType === 'FIXED' && l.payAmountMax > 0 && (amount < l.payAmountMin || amount > l.payAmountMax)) return res.status(400).json({ message: `This job pays a fixed amount between ₱${l.payAmountMin} and ₱${l.payAmountMax}.` })
         if (await Transaction.exists({ applicationId: app._id, status: { $in: ACTIVE } })) return res.status(409).json({ message: 'This work was already paid or a payment is in progress.' })
@@ -113,10 +116,10 @@ export const requestWorkerPayment = async (req, res) => {
         try { await PaymentLock.create({ applicationId: app._id }); claimed = app._id }
         catch (e) { if (e?.code === 11000) return res.status(409).json({ message: 'This work was already paid or a payment is in progress.' }); throw e }
         const referenceNumber = genRef()
-        const gr = await startDemoPayment({ method, amount, referenceNumber })
+        const gr = { provider: 'WORKER_QR', referenceId: referenceNumber, checkoutUrl: null, rawResponse: { note: 'Waiting for the employer to scan the worker\'s QR code and confirm they sent the payment.' } }
         const t = await Transaction.create({ userId: req.user._id, employerId: l.employerId, applicationId: app._id, method, amount, referenceNumber, status: 'PENDING', requestedBy: 'WORKER', provider: gr.provider, gatewayReferenceId: gr.referenceId, checkoutUrl: gr.checkoutUrl, simulatedGatewayResponse: gr.rawResponse })
         txId = t._id
-        await createNotification({ userId: l.employerId, notificationType: 'PAYMENT', title: 'Payment requested', message: `${req.user.name} requested ${peso(amount)} for "${l.title}" (${referenceNumber}). Scan their QR code to approve it, or open it under Payments.`, link: '/employer/payments' })
+        await createNotification({ userId: l.employerId, notificationType: 'PAYMENT', title: 'Payment requested', message: `${req.user.name} requested ${peso(amount)} for "${l.title}" (${referenceNumber}). Open Payments to see their ${QR_LABEL[qr.provider]} QR code, scan it with your wallet app, send the money, then confirm.`, link: '/employer/payments' })
         const out = t.toObject(); delete out.simulatedGatewayResponse
         return res.status(201).json({ message: 'Payment requested', properties: { transaction: { ...out, expiresAt: gr.rawResponse.expiresAt } } })
     } catch (error) {
@@ -131,7 +134,7 @@ export const cancelDemoPayment = async (req, res) => {
     try {
         const isWorker = req.user.roleId?.name === 'USER'
         const t = await Transaction.findOne(isWorker ? { _id: req.params.id, userId: req.user._id, requestedBy: 'WORKER' } : { _id: req.params.id, employerId: req.user._id })
-        if (!t || t.provider !== 'DEMO_QR') return res.status(404).json({ message: 'Payment not found' })
+        if (!t || !['DEMO_QR', 'WORKER_QR'].includes(t.provider)) return res.status(404).json({ message: 'Payment not found' })
         if (t.status !== 'PENDING') return res.status(409).json({ message: t.status === 'SUCCESS' ? 'This payment is already paid and cannot be cancelled.' : 'This payment is already closed.' })
         const closed = await release(t, 'FAILED')
         if (!closed) return res.status(409).json({ message: 'This payment was just completed.' })

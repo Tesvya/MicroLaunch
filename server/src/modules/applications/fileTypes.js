@@ -8,10 +8,12 @@ const ODF = 'application/vnd.oasis.opendocument.'
 const ID_KINDS = ['pdf', 'png', 'jpg', 'doc', 'docx']
 const BUSINESS_KINDS = ['pdf', 'png', 'jpg', 'webp', 'doc', 'docx']
 const WORK_KINDS = ['pdf', 'png', 'jpg', 'webp', 'gif', 'doc', 'docx', 'odt', 'xls', 'xlsx', 'ods', 'ppt', 'pptx', 'txt', 'csv']
-export const SCOPES = { ID: ID_KINDS, BUSINESS: BUSINESS_KINDS, WORK: WORK_KINDS }
+const QR_KINDS = ['png', 'jpg', 'webp']
+export const SCOPES = { ID: ID_KINDS, BUSINESS: BUSINESS_KINDS, WORK: WORK_KINDS, QR: QR_KINDS }
 export const SCOPE_LABEL = {
     ID: 'PDF, PNG, JPG or Word',
     BUSINESS: 'PDF, PNG, JPG, WebP or Word',
+    QR: 'PNG, JPG or WebP image',
     WORK: 'PDF, images (PNG, JPG, WebP, GIF), Word, Excel, PowerPoint, OpenDocument, text or CSV'
 }
 export const unsupportedMessage = (name, scope = 'WORK') => `"${name}" is not a supported file. Attach ${SCOPE_LABEL[scope] || SCOPE_LABEL.WORK} files only.`

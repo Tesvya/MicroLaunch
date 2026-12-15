@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { qrSummaryFor } from '../payments/qr.controller.js'
 import Application from './models/application.model.js'
 import ApplicationFile from './models/application-file.model.js'
 import SideHustle from '../sidehustles/models/side-hustle.model.js'
@@ -123,7 +124,7 @@ const decorate = async (apps, employerViewer = null) => {
     // Give the reviewer what they need to decide: applicant profile + ID verification + how many openings are already filled
     const userIds = [...new Set(apps.map((a) => a.userId?._id).filter(Boolean).map(String))].map((i) => new mongoose.Types.ObjectId(i))
     const [profiles, verifications] = userIds.length ? await Promise.all([
-        UserProfile.find({ userId: { $in: userIds } }).select('userId bio skills interests qualifications experienceLevel weeklyAvailabilityHours availableDays userGroup location').lean(),
+        UserProfile.find({ userId: { $in: userIds } }).select('userId bio skills interests qualifications experienceLevel weeklyAvailabilityHours hoursUnit hoursValue availableDays userGroup location').lean(),
         PwdVerification.find({ userId: { $in: userIds } }).select('userId status documentType autoVerified disabilityTypes').lean()
     ]) : [[], []]
     const profileByUser = new Map(profiles.map((p) => [String(p.userId), p]))
@@ -132,8 +133,9 @@ const decorate = async (apps, employerViewer = null) => {
     const txs = await Transaction.find({ applicationId: { $in: apps.map((a) => a._id) } }).select('applicationId status amount referenceNumber').sort({ createdAt: 1 }).lean()
     const payment = new Map(); for (const t of txs) { if (payment.get(String(t.applicationId))?.status !== 'SUCCESS') payment.set(String(t.applicationId), t) }
     const ratingsOf = await getWorkerRatingMap(userIds.map(String))
+    const qrOf = await qrSummaryFor(userIds)
     const givenByMe = await getGivenRatings(employerViewer, apps.filter((x) => x.applicationStatus === 'COMPLETED').map((x) => x._id))
-    return apps.map((a) => ({ ...a, workerRatings: a.userId ? ratingsOf.get(String(a.userId._id)) || { summary: { average: 0, count: 0, wouldHireAgainPercent: null, wouldHireAgainCount: 0 }, reviews: [] } : null, myRating: givenByMe.get(String(a._id)) || null, applicantProfile: a.userId ? profileByUser.get(String(a.userId._id)) || null : null, applicantVerification: a.userId ? (() => { const v = verifiedByUser.get(String(a.userId._id)); if (!v) return null; return v.status === 'APPROVED' && v.documentType === 'PWD_ID' ? v : { ...v, disabilityTypes: [] } })() : null, approvedCount: a.sideHustleId ? filled.get(String(a.sideHustleId._id)) || 0 : 0, payment: payment.get(String(a._id)) || null }))
+    return apps.map((a) => ({ ...a, workerQr: a.userId ? qrOf.get(String(a.userId._id)) || null : null, workerRatings: a.userId ? ratingsOf.get(String(a.userId._id)) || { summary: { average: 0, count: 0, wouldHireAgainPercent: null, wouldHireAgainCount: 0 }, reviews: [] } : null, myRating: givenByMe.get(String(a._id)) || null, applicantProfile: a.userId ? profileByUser.get(String(a.userId._id)) || null : null, applicantVerification: a.userId ? (() => { const v = verifiedByUser.get(String(a.userId._id)); if (!v) return null; return v.status === 'APPROVED' && v.documentType === 'PWD_ID' ? v : { ...v, disabilityTypes: [] } })() : null, approvedCount: a.sideHustleId ? filled.get(String(a.sideHustleId._id)) || 0 : 0, payment: payment.get(String(a._id)) || null }))
 }
 const LISTING_FIELDS = 'title workMode payAmountMin payAmountMax payType openings status employerId'
 

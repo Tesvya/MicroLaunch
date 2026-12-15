@@ -6,6 +6,7 @@ import { withFilledCounts } from '../applications/filledCounts.js'
 import Application from '../applications/models/application.model.js'
 import { verifiedTypes } from '../profile/disability.js'
 import { conflictsFor } from '../../shared/accessibility.js'
+import { weeklyHours } from '../../shared/hours.js'
 import { isValidSubcategory, CATEGORIES, LEGACY_ALIASES } from '../../shared/categories.js'
 const subcategoryError = (category, subcategory) => (subcategory && !isValidSubcategory(category, subcategory) ? 'Choose a subcategory that belongs to the selected category.' : null)
 const norm = (arr) => (arr||[]).map((s)=>String(s).trim().toLowerCase()).filter(Boolean)
@@ -18,6 +19,8 @@ export const createSideHustle = async (req, res) => {
     try {
         const p = req.validatedData.body
         const bad = subcategoryError(p.category?.[0], p.subcategory); if (bad) return res.status(400).json({ message: bad })
+        if (p.hoursValue !== undefined) p.estimatedWeeklyHours = weeklyHours(p.hoursValue, p.hoursUnit, p.requiredDays?.length)
+        p.subcategoryOther = p.subcategory === 'other' ? (p.subcategoryOther || '') : ''
         const s = await SideHustle.create({ ...p, requiredSkills: norm(p.requiredSkills), category: norm(p.category), employerId: req.user._id })
         await logActivity({ adminId: req.user._id, activity: `Employer posted listing: "${s.title}"`, module: 'LISTINGS' })
         return res.status(201).json({ message: 'Side-hustle listing created', properties: { sideHustle: s } })
@@ -26,12 +29,14 @@ export const createSideHustle = async (req, res) => {
 export const updateSideHustle = async (req, res) => {
     try {
         const { id } = req.params; const p = req.validatedData.body
-        const current = await SideHustle.findOne({ _id: id, employerId: req.user._id }).select('status category')
+        const current = await SideHustle.findOne({ _id: id, employerId: req.user._id }).select('status category subcategory requiredDays')
         if (!current) return res.status(404).json({ message: 'Not found' }) // also hides other employers' listings
         if (current.status === 'SUSPENDED') return res.status(403).json({ message: 'This listing was suspended by an administrator. Contact support to have it reviewed.' })
         const bad = subcategoryError(p.category?.[0] || current.category?.[0], p.subcategory); if (bad) return res.status(400).json({ message: bad })
         if (p.category && !('subcategory' in p)) p.subcategory = '' // a new category invalidates the old subcategory
         if (p.status && !OWNER_EDITABLE.includes(p.status)) return res.status(400).json({ message: 'Invalid status' })
+        if (p.hoursValue !== undefined) p.estimatedWeeklyHours = weeklyHours(p.hoursValue, p.hoursUnit, (p.requiredDays || current.requiredDays || []).length)
+        if ('subcategory' in p || 'subcategoryOther' in p) p.subcategoryOther = (p.subcategory ?? current.subcategory) === 'other' ? (p.subcategoryOther || '') : ''
         const upd = { ...p, updatedAt: new Date() }; if (p.requiredSkills) upd.requiredSkills = norm(p.requiredSkills); if (p.category) upd.category = norm(p.category)
         await SideHustle.updateOne({ _id: id, employerId: req.user._id }, { $set: upd })
         const s = await SideHustle.findById(id)

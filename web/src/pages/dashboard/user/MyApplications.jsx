@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { LuBriefcase, LuX, LuArrowRight, LuMessageSquare, LuPaperclip, LuClipboardCheck } from 'react-icons/lu'
 import { useApplicationsStore } from '../../../store/user/applications.store'
 import { submitWork, requestPayment } from '../../../services/user/applications.service'
-import { DemoQrPanel } from '../../../components/payments/DemoQrPanel'
+import { WorkerPayWaiting } from '../../../components/payments/WorkerPayWaiting'
 import { AttachmentList } from '../../../components/applications/AttachmentList'
 import { FilePicker } from '../../../components/dashboard/FilePicker'
 import { Card, Badge } from '../../../components/ui/Card'
@@ -34,15 +34,14 @@ const WorkForm = ({ app, onDone, onCancel }) => {
   )
 }
 
-// Worker asks to be paid for verified work. The system makes a QR code; the employer scans it and approves.
+// Worker asks to be paid for verified work. The employer scans the worker's own uploaded payment QR and confirms.
 const RequestPaymentForm = ({ app, onDone, onCancel }) => {
   const l = app.sideHustleId
   const [amount, setAmount] = useState(String(l?.payAmountMax || l?.payAmountMin || ''))
-  const [method, setMethod] = useState('QR_GCASH')
   const [busy, setBusy] = useState(false)
   const go = async () => {
     setBusy(true)
-    try { await requestPayment({ applicationId: app._id, method, amount: Number(amount) }); toast.success('Payment requested. Show the QR code to the employer.'); onDone() }
+    try { await requestPayment({ applicationId: app._id, amount: Number(amount) }); toast.success('Payment requested. The employer will scan your payment QR code.'); onDone() }
     catch (e) { toast.error(e?.response?.data?.message || 'Could not request payment') } finally { setBusy(false) }
   }
   return (
@@ -50,7 +49,6 @@ const RequestPaymentForm = ({ app, onDone, onCancel }) => {
       <p className="text-sm text-ink-muted">Listing pay: {peso(l?.payAmountMin)}{l?.payAmountMax && l.payAmountMax !== l.payAmountMin ? `–${peso(l.payAmountMax)}` : ''} ({(l?.payType || '').replace('_', ' ').toLowerCase()}). Enter the amount you are asking for. The employer sees it before approving.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Amount (PHP)"><Input type="number" min="1" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
-        <Field label="Get paid through"><Select value={method} onChange={(e) => setMethod(e.target.value)}><option value="QR_GCASH">GCash (QR demo, no real money)</option><option value="QR_MAYA">Maya (QR demo, no real money)</option><option value="QR_PAYPAL">PayPal (QR demo, no real money)</option></Select></Field>
       </div>
       <div className="flex gap-2"><Button size="sm" variant="accent" isLoading={busy} disabled={!(Number(amount) > 0)} onClick={go}>Request {Number(amount) > 0 ? peso(amount) : 'payment'}</Button><Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button></div>
     </div>
@@ -118,10 +116,10 @@ const MyApplications = () => {
                     : <div><Button size="sm" variant="accent" onClick={() => setWorkId(app._id)}>Submit proof of finished work</Button></div>) : null}
                   {st === 'SUBMITTED' ? <p className="text-sm text-ink-muted">You sent your proof on {new Date(app.submission?.submittedAt).toLocaleString()}. The employer is checking it.</p> : null}
                   {st === 'COMPLETED' ? (
-                    app.payment?.status === 'PENDING' && app.payment.requestedBy === 'WORKER' && app.payment.checkoutUrl
-                      ? <DemoQrPanel audience="worker" tx={app.payment} onChange={fetchMyApplications} />
+                    app.payment?.status === 'PENDING' && app.payment.requestedBy === 'WORKER'
+                      ? <WorkerPayWaiting tx={app.payment} onChange={fetchMyApplications} />
                       : (!app.payment || app.payment.status === 'FAILED') && payId !== app._id
-                        ? <div className="flex flex-wrap items-center gap-3 rounded-xl bg-canvas px-4 py-3 text-sm text-ink-900"><span className="flex-1">Verified. {app.payment?.status === 'FAILED' ? 'The last payment was closed. ' : ''}Request your payment and show the QR code to the employer, or wait for them to pay you.</span><Button size="sm" variant="accent" onClick={() => setPayId(app._id)}>Request payment</Button></div>
+                        ? <div className="flex flex-wrap items-center gap-3 rounded-xl bg-canvas px-4 py-3 text-sm text-ink-900"><span className="flex-1">Verified. {app.payment?.status === 'FAILED' ? 'The last payment was closed. ' : ''}Request your payment and the employer scans the payment QR code from your profile, or wait for them to pay you.</span><Button size="sm" variant="accent" onClick={() => setPayId(app._id)}>Request payment</Button></div>
                         : (!app.payment || app.payment.status === 'FAILED') ? <RequestPaymentForm app={app} onDone={() => { setPayId(null); fetchMyApplications() }} onCancel={() => setPayId(null)} />
                     : <p className="rounded-xl bg-canvas px-4 py-3 text-sm text-ink-900">{app.payment?.status === 'SUCCESS' ? <>Paid <span className="font-semibold text-success-600">{peso(app.payment.amount)}</span> &middot; ref {app.payment.referenceNumber}. It is in your <Link to="/app/income" className="font-medium underline">Income Tracker</Link>.</>
                       : app.payment?.status === 'PENDING' ? 'The employer started the payment. It will be confirmed here once it goes through.'

@@ -9,9 +9,9 @@ export const CATEGORIES = CATEGORY_TREE.map((c) => ({ value: c.value, label: c.l
 export const CATEGORY_VALUES = CATEGORY_TREE.map((c) => c.value)
 export const LEGACY_ALIASES = ${JSON.stringify(LEGACY_ALIASES)}
 const canon = (v) => { const s = String(v || '').trim().toLowerCase(); return LEGACY_ALIASES[s] || s }
-export const subcategoriesOf = (category) => CATEGORY_TREE.find((c) => c.value === canon(category))?.subcategories || []
+export const subcategoriesOf = (category) => { const subs = CATEGORY_TREE.find((c) => c.value === canon(category))?.subcategories || []; return subs.length ? [...subs, { value: 'other', label: 'Other' }] : subs } // every category also offers "Other"
 export const categoryLabel = (v) => CATEGORY_TREE.find((c) => c.value === canon(v))?.label || (v ? String(v) : '')
-export const subcategoryLabel = (category, sub) => subcategoriesOf(category).find((s) => s.value === sub)?.label || (sub ? String(sub) : '')
+export const subcategoryLabel = (category, sub, other = '') => (sub === 'other' ? (other ? 'Other: ' + other : 'Other') : subcategoriesOf(category).find((s) => s.value === sub)?.label || (sub ? String(sub) : ''))
 `
 fs.writeFileSync(out, body); console.log('wrote web/src/shared/categories.js')
 

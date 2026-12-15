@@ -20,21 +20,20 @@ const LABEL = { PENDING: 'Pending', APPROVED: 'Approved, working', SUBMITTED: 'W
 const PayForm = ({ app, busy, onPay, onCancel }) => {
   const l = app.sideHustleId
   const [amount, setAmount] = useState(String(l?.payAmountMax || l?.payAmountMin || ''))
-  const [method, setMethod] = useState('QR_GCASH')
+  const qr = app.workerQr
+  const [method, setMethod] = useState(qr ? `QR_${qr.provider}` : 'MOCK_GCASH')
   return (
     <div className="mt-4 rounded-xl border border-ink-faint/20 bg-canvas p-4">
       <p className="mb-3 text-sm text-ink-muted">Listing pay: {peso(l?.payAmountMin)}{l?.payAmountMax && l.payAmountMax !== l.payAmountMin ? `–${peso(l.payAmountMax)}` : ''} ({(l?.payType || '').replace('_', ' ').toLowerCase()}). Enter what you are paying for this work.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Amount (PHP)"><Input type="number" min="1" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
         <Field label="Payment method"><Select value={method} onChange={(e) => setMethod(e.target.value)}>
-          <option value="QR_GCASH">GCash: scan a QR code (demo, no real money)</option>
-          <option value="QR_MAYA">Maya: scan a QR code (demo, no real money)</option>
-          <option value="QR_PAYPAL">PayPal: scan a QR code (demo, no real money)</option>
-          <option value="MOCK_GCASH">Instant simulated payment (no QR)</option>
+          {qr ? <option value={`QR_${qr.provider}`}>Scan the worker&apos;s {qr.providerLabel} QR code{qr.accountName ? ` (${qr.accountName})` : ''}</option> : <option value="QR_NONE" disabled>The worker has not uploaded a payment QR yet</option>}
+          <option value="MOCK_GCASH">Instant simulated payment (demo, no QR)</option>
         </Select></Field>
       </div>
       <div className="mt-3 flex gap-2">
-        <Button size="sm" variant="accent" isLoading={busy} disabled={!(Number(amount) > 0)} onClick={() => onPay({ amount: Number(amount), method })}>Pay {Number(amount) > 0 ? peso(amount) : ''}</Button>
+        <Button size="sm" variant="accent" isLoading={busy} disabled={!(Number(amount) > 0) || method === 'QR_NONE'} onClick={() => onPay({ amount: Number(amount), method })}>Pay {Number(amount) > 0 ? peso(amount) : ''}</Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </div>
@@ -66,7 +65,7 @@ const EmployerApplicants = () => {
   const decide = (id, status, msg) => run(id, () => decideApplicant(id, status, msg), status === 'REJECTED' ? 'Applicant rejected and notified' : 'Applicant approved and notified')
   const review = (id, decision, msg) => run(id, () => reviewWork(id, decision, msg), decision === 'ACCEPT' ? 'Work verified. You can pay now.' : 'Changes requested')
   const pay = (id, data) => run(id, () => payWorker({ applicationId: id, ...data }), (r) => {
-    if (r.data?.properties?.transaction?.provider === 'DEMO_QR') { navigate('/employer/payments'); return 'Payment started. Scan the QR code to approve it.' }
+    if (['DEMO_QR', 'WORKER_QR'].includes(r.data?.properties?.transaction?.provider)) { navigate('/employer/payments'); return 'Payment started. Scan the worker\'s QR code, send the money, then confirm it on this page.' }
     const url = r.data?.properties?.checkoutUrl
     if (url) { window.open(url, '_blank', 'noopener'); return 'Payment started. Finish it in the new tab, then press "Check status" under Payments.' }
     return 'Payment confirmed. The worker’s earnings were recorded automatically.'
@@ -133,7 +132,7 @@ const EmployerApplicants = () => {
                             <div><p className="mb-1.5 text-xs text-ink-muted">Interests</p><Chips items={p.interests} /></div>
                             <InfoGrid items={[
                               { label: 'Experience', value: p.experienceLevel ? p.experienceLevel[0] + p.experienceLevel.slice(1).toLowerCase() : null },
-                              { label: 'Hours per week', value: p.weeklyAvailabilityHours },
+                              { label: 'Hours available', value: p.hoursUnit === 'DAY' ? `${p.hoursValue} per day (about ${p.weeklyAvailabilityHours} a week)` : `${p.weeklyAvailabilityHours} per week` },
                               { label: 'Location', value: p.location },
                               { label: 'Education', value: Array.isArray(p.qualifications) ? p.qualifications.join(', ') : p.qualifications, wide: true },
                               { label: 'About', value: p.bio, wide: true }
