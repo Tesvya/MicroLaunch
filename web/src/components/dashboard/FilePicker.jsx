@@ -3,7 +3,7 @@ import { LuPaperclip, LuX } from 'react-icons/lu'
 import { Button } from '../ui/Button'
 import { SelectedFiles } from './SelectedFiles'
 import { MAX_FILES, acceptFor, hintFor, addFiles } from '../../shared/fileRules'
-/** Picks up to 3 files of at most 3 MB each (the server checks the real contents again). */
+/** Picks up to 3 files of at most 10 MB each (the server checks the real contents again). */
 export const FilePicker = ({ files, onFiles, label = 'Attach files', scope = 'WORK' }) => {
   const input = useRef(null)
   const [error, setError] = useState('')

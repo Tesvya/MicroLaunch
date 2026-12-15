@@ -1,6 +1,6 @@
 import multer from 'multer'
 export const MAX_FILES = 3
-export const MAX_FILE_MB = Number(process.env.UPLOAD_MAX_MB || 3)
+export const MAX_FILE_MB = Number(process.env.UPLOAD_MAX_MB || 10)
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_MB * 1024 * 1024, files: MAX_FILES, fields: 10, fieldSize: 20 * 1024 } })
 
 /** Parses multipart uploads (field name "files"). Plain JSON requests pass straight through untouched. */

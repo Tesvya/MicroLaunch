@@ -35,7 +35,10 @@ const app = express()
 if (isProduction || process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY || 1))
 
 // Security headers. 'upgrade-insecure-requests' is disabled so the app still works if run over plain http locally.
-app.use(helmet({ contentSecurityPolicy: { useDefaults: true, directives: { 'upgrade-insecure-requests': null } } }))
+// File previews open a file the server handed over as a short-lived blob: address inside the page, so images, PDFs (frame) and
+// text (connect) from blob: must be allowed. Scripts stay restricted to this site, and the files themselves are only ever
+// served as downloads (Content-Disposition: attachment), so this opens nothing to outside sites.
+app.use(helmet({ contentSecurityPolicy: { useDefaults: true, directives: { 'upgrade-insecure-requests': null, 'img-src': ["'self'", 'data:', 'blob:'], 'frame-src': ["'self'", 'blob:'], 'connect-src': ["'self'", 'blob:'] } } }))
 
 // PayMongo signs the RAW body, so the webhook must be parsed raw BEFORE express.json().
 app.use('/api/v1/payments/paymongo/webhook', express.raw({ type: '*/*', limit: '1mb' }))

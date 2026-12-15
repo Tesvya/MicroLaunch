@@ -1,6 +1,6 @@
 // What people may attach, per purpose. The server checks the real file contents again, so this only gives instant feedback.
 export const MAX_FILES = 3
-export const MAX_MB = 3
+export const MAX_MB = 10
 const IMAGES = ['png', 'jpg', 'jpeg', 'webp', 'gif']
 const RULES = {
   // Applications and proof of work: documents, spreadsheets, slides, text and pictures (screenshots, photos, designs)

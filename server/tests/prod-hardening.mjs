@@ -40,6 +40,8 @@ try {
   check('cookie is HttpOnly + Secure + SameSite=Lax', /HttpOnly/i.test(cookie) && /Secure/i.test(cookie) && /SameSite=Lax/i.test(cookie), cookie)
   res = await fetch(B + '/api/v1/health', { headers: { Origin: 'https://evil.example.com' } })
   check('CORS: unknown origin gets no access headers', !res.headers.get('access-control-allow-origin'))
+  const csp = res.headers.get('content-security-policy') || ''
+  check('CSP lets file previews show blob: images, PDFs and text (but only from this site otherwise)', /img-src [^;]*blob:/.test(csp) && /frame-src [^;]*blob:/.test(csp) && /connect-src [^;]*blob:/.test(csp) && /script-src 'self'(;|$)/.test(csp) && /object-src 'none'/.test(csp), csp)
   res = await fetch(B + '/api/v1/health', { headers: { Origin: SITE } })
   check('CORS: the real site origin is allowed with credentials', res.headers.get('access-control-allow-origin') === SITE && res.headers.get('access-control-allow-credentials') === 'true')
   res = await post('/api/v1/auth/register', { name: 'Prod Reg', email: `prod${Date.now()}@example.com`, password: 'Password123', confirmPassword: 'Password123' }, { 'X-Forwarded-For': '8.8.8.1' })
