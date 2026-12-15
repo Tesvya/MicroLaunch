@@ -5,7 +5,7 @@ import { Button } from '../ui/Button'
 import { Field, Textarea } from '../ui/Input'
 import { rateWorker } from '../../services/user/ratings.service'
 
-/** "4.5 ★★★★☆ · 3 ratings · 100% would hire again" */
+/** "4.5 ★★★★☆ · 3 ratings" */
 export const RatingSummary = ({ summary, empty = 'No ratings yet' }) => {
   if (!summary?.count) return <p className="text-sm text-ink-muted">{empty}</p>
   return (
@@ -13,7 +13,6 @@ export const RatingSummary = ({ summary, empty = 'No ratings yet' }) => {
       <span className="text-lg font-semibold text-ink-900">{summary.average.toFixed(1)}</span>
       <StarRow value={summary.average} />
       <span className="text-sm text-ink-muted">{summary.count} rating{summary.count === 1 ? '' : 's'}</span>
-      {summary.wouldHireAgainCount > 0 ? <span className="text-sm text-success-600">{summary.wouldHireAgainPercent}% would hire again</span> : null}
     </div>
   )
 }
