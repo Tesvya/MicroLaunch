@@ -9,8 +9,20 @@ export const workModeFit = (pref = 'ANY', listingMode) => {
     if (listingMode === 'HYBRID') return 0.5
     return 0
 }
+// Skills are typed by hand on both sides, so compare them forgivingly: ignore case, punctuation and plural endings, and let a
+// shorter skill match a longer one that contains it as whole words ("excel" and "ms excel", "social media" and "social media marketing").
+const stem = (w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w)
+export const skillWords = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean).map(stem)
+export const skillsMatch = (a, b) => {
+    const x = skillWords(a), y = skillWords(b)
+    if (!x.length || !y.length) return false
+    const [small, big] = x.length <= y.length ? [x, y] : [y, x]
+    return small.every((w) => big.includes(w))
+}
+/** Share of the listing's required skills that the person has, using skillsMatch. */
+export const skillOverlap = (mine = [], required = []) => { if (!required.length) return 1; if (!mine.length) return 0; return required.filter((r) => mine.some((m) => skillsMatch(m, r))).length / required.length }
 export const computeMatchScore = (profile, listing) => {
-    const skillRatio = overlapRatio(profile.skills, listing.requiredSkills)
+    const skillRatio = skillOverlap(profile.skills, listing.requiredSkills)
     const interestRatio = overlapRatio(aliasCategories(profile.interests), aliasCategories(listing.category))
     const reqHrs = listing.estimatedWeeklyHours||0
     const hoursOk = (profile.weeklyAvailabilityHours||0) >= reqHrs
