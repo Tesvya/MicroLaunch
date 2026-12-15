@@ -141,7 +141,7 @@ check('ML confidence varies across listings (not constant)', rfValues.size > 1, 
 {
   const shown = (await user.req('GET', '/recommendations/me')).data?.properties?.recommendations || []
   check('the default view recommends only jobs where some required skill matches', shown.length > 0 && shown.every((x) => (x.breakdown?.skills?.ratio ?? 0) > 0), shown.filter((x) => !(x.breakdown?.skills?.ratio > 0)).map((x) => x.sideHustle.title).join())
-  check('the default view only includes scores of 40 or more', shown.every((x) => x.score >= 40))
+  check('the default view only includes scores of 20 or more', shown.every((x) => x.score >= 20))
   const all = recs
   const zero = all.filter((x) => x.breakdown?.skills?.ratio === 0)
   check('jobs with no skill match exist when the cutoff is lifted, and score at most 40', zero.length > 0 && zero.every((x) => x.score <= 40 && x.breakdown.skillGate?.multiplier === 0.4), JSON.stringify(zero.map((x) => [x.sideHustle.title, x.score])))

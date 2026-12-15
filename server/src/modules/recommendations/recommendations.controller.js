@@ -8,7 +8,7 @@ import { withFilledCounts } from '../applications/filledCounts.js'
 import { verifiedTypes } from '../profile/disability.js'
 import { conflictsFor } from '../../shared/accessibility.js'
 // Weak matches are not recommended (they stay visible under Browse)
-const MIN_RECOMMENDED_SCORE = 40
+const MIN_RECOMMENDED_SCORE = 20
 export const getMyRecommendations = async (req, res) => {
     try {
         const profile = await UserProfile.findOne({ userId: req.user._id }).lean()
@@ -23,7 +23,9 @@ export const getMyRecommendations = async (req, res) => {
         const all = await SideHustle.find({ status: 'ACTIVE' }).lean()
         const listings = await withFilledCounts(types.length && req.query.includeAll !== 'true' ? all.filter((l) => !conflictsFor(types, l.workDemands).length) : all)
         const ranked = rankSideHustlesHybrid(profile, listings, Number.isFinite(Number(req.query.minScore)) && req.query.minScore !== undefined ? Number(req.query.minScore) : MIN_RECOMMENDED_SCORE)
-        const top = ranked.slice(0, Number(req.query.limit)||20)
+        // A job is only recommended when at least one required skill matches (a lower score cutoff must not let unrelated jobs in)
+        const matched = req.query.includeAll === 'true' || req.query.minScore !== undefined ? ranked : ranked.filter((e) => (e.breakdown?.skills?.ratio ?? 0) > 0)
+        const top = matched.slice(0, Number(req.query.limit)||20)
         if (top.length) RecommendationLog.insertMany(top.map((e)=>({ userId: req.user._id, sideHustleId: e.listing._id, score: e.score, breakdown: e.breakdown }))).catch(()=>{})
         const ml = getMetrics()
         return res.status(200).json({ properties: { recommendations: top.map((e)=>({ sideHustle: e.listing, score: e.score, breakdown: e.breakdown })), engineInfo: { mode: ml?'hybrid':'rule-based', mlModelTrained: !!ml, testAccuracy: ml?.testMetrics?.accuracy??null } } })
