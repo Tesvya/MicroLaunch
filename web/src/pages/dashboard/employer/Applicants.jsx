@@ -3,7 +3,7 @@ import { disabilityLabel } from '../../../shared/accessibility'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { LuChevronDown, LuChevronUp, LuBadgeCheck, LuClock, LuMessageSquare, LuPaperclip, LuClipboardCheck, LuStar } from 'react-icons/lu'
-import { listApplicants, decideApplicant, reviewWork, payWorker } from '../../../services/employer/employer.service'
+import { listApplicants, decideApplicant, reviewWork, payWorker, getPaymentMethods } from '../../../services/employer/employer.service'
 import { AttachmentList } from '../../../components/applications/AttachmentList'
 import { MessageBox } from '../../../components/dashboard/MessageBox'
 import { Badge, Card } from '../../../components/ui/Card'
@@ -17,17 +17,20 @@ const peso = (n) => `₱${Number(n || 0).toLocaleString('en-PH')}`
 const TONE = { PENDING: 'amber', APPROVED: 'success', SUBMITTED: 'amber', COMPLETED: 'success', REJECTED: 'danger', CANCELLED: 'neutral' }
 const LABEL = { PENDING: 'Pending', APPROVED: 'Approved, working', SUBMITTED: 'Work submitted', COMPLETED: 'Work verified', REJECTED: 'Rejected', CANCELLED: 'Cancelled' }
 
-const PayForm = ({ app, busy, onPay, onCancel }) => {
+const PayForm = ({ app, busy, onPay, onCancel, gateways = {} }) => {
   const l = app.sideHustleId
   const [amount, setAmount] = useState(String(l?.payAmountMax || l?.payAmountMin || ''))
   const qr = app.workerQr
-  const [method, setMethod] = useState(qr ? `QR_${qr.provider}` : 'MOCK_GCASH')
+  const [method, setMethod] = useState(gateways.paypal ? 'PAYPAL' : gateways.paymongo ? 'GCASH' : qr ? `QR_${qr.provider}` : 'MOCK_GCASH')
   return (
     <div className="mt-4 rounded-xl border border-ink-faint/20 bg-canvas p-4">
       <p className="mb-3 text-sm text-ink-muted">Listing pay: {peso(l?.payAmountMin)}{l?.payAmountMax && l.payAmountMax !== l.payAmountMin ? `–${peso(l.payAmountMax)}` : ''} ({(l?.payType || '').replace('_', ' ').toLowerCase()}). Enter what you are paying for this work.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Amount (PHP)"><Input type="number" min="1" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
         <Field label="Payment method"><Select value={method} onChange={(e) => setMethod(e.target.value)}>
+          {gateways.paypal ? <option value="PAYPAL">PayPal</option> : null}
+          {gateways.paymongo ? <option value="GCASH">GCash</option> : null}
+          {gateways.paymongo ? <option value="MAYA">Maya</option> : null}
           {qr ? <option value={`QR_${qr.provider}`}>Scan the worker&apos;s {qr.providerLabel} QR code{qr.accountName ? ` (${qr.accountName})` : ''}</option> : <option value="QR_NONE" disabled>The worker has not uploaded a payment QR yet</option>}
           <option value="MOCK_GCASH">Instant simulated payment (demo, no QR)</option>
         </Select></Field>
@@ -48,6 +51,8 @@ const EmployerApplicants = () => {
   const [busyId, setBusyId] = useState(null)
   const [acting, setActing] = useState(null) // { id, mode }
   const [ratingId, setRatingId] = useState(null)
+  const [gateways, setGateways] = useState({})
+  useEffect(() => { getPaymentMethods().then((r) => setGateways(r.data?.properties || {})).catch(() => {}) }, [])
   const navigate = useNavigate()
 
   const load = async (status = filter) => {
@@ -153,7 +158,7 @@ const EmployerApplicants = () => {
                       : mode === 'reject' ? <MessageBox label="Reason for rejection (sent to the applicant)" placeholder="e.g. We need someone with at least 6 months of customer-service experience." submitLabel="Reject and notify applicant" tone="danger" busy={busyId === app._id} onSubmit={(m) => decide(app._id, 'REJECTED', m)} onCancel={() => setActing(null)} />
                       : mode === 'accept' ? <MessageBox label="Confirmation message to the worker" placeholder="e.g. Everything is complete, thank you. I will send the payment today." submitLabel="Verify work" busy={busyId === app._id} onSubmit={(m) => review(app._id, 'ACCEPT', m)} onCancel={() => setActing(null)} />
                       : mode === 'changes' ? <MessageBox label="What should the worker change?" placeholder="e.g. Captions 4 and 7 need a call to action." submitLabel="Request changes" tone="danger" busy={busyId === app._id} onSubmit={(m) => review(app._id, 'REQUEST_CHANGES', m)} onCancel={() => setActing(null)} />
-                      : mode === 'pay' ? <PayForm app={app} busy={busyId === app._id} onPay={(d) => pay(app._id, d)} onCancel={() => setActing(null)} />
+                      : mode === 'pay' ? <PayForm gateways={gateways} app={app} busy={busyId === app._id} onPay={(d) => pay(app._id, d)} onCancel={() => setActing(null)} />
                       : ratingId === app._id ? <RateWorkerForm application={app} existing={app.myRating} onCancel={() => setRatingId(null)} onSaved={() => { setRatingId(null); load() }} />
                       : (
                         <div className="flex flex-wrap items-center gap-2">

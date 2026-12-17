@@ -10,6 +10,8 @@ import { objectIdParam } from '../../shared/middlewares/objectIdParam.js'
 const r=express.Router()
 r.param('id', objectIdParam)
 r.post('/pay',guard(['EMPLOYER']),requireVerifiedEmployer,payWorker)
+// Which real gateways have keys set, so the pay form only offers methods that will really charge
+r.get('/methods',guard(['EMPLOYER']),(_req,res)=>res.status(200).json({properties:{paypal:!!(process.env.PAYPAL_CLIENT_ID&&process.env.PAYPAL_CLIENT_SECRET),paymongo:!!process.env.PAYMONGO_SECRET_KEY}}))
 r.get('/employer/me',guard(['EMPLOYER']),listEmployerTransactions)
 r.get('/admin/all',guard(['ADMIN']),listAllTransactions) // read-only monitoring
 r.get('/me',guard(['USER']),listMyTransactions)

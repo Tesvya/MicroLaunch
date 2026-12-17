@@ -105,6 +105,11 @@ try {
   r = await req('POST', '/payments/paymongo/webhook', forged, { 'Paymongo-Signature': sign(forged) })
   check('validly-signed "paid" event for an UNPAID link does not mark it paid', r.status === 200 && (await mongoose.connection.collection('transactions').findOne({ referenceNumber: g3.referenceNumber })).status === 'PENDING')
 
+  r = await as(employerCookie, 'GET', '/payments/methods')
+  check('the pay form is told which gateways have keys set (both on here)', r.status === 200 && r.data?.properties?.paypal === true && r.data?.properties?.paymongo === true, JSON.stringify(r.data))
+  r = await as('', 'GET', '/payments/methods')
+  check('only a signed-in employer can ask which gateways are on', r.status === 401 || r.status === 403, String(r.status))
+
   console.log('PayPal')
   r = await initiate('PAYPAL', 1200); const p1 = r.data.properties.transaction
   check('PayPal payment creates a PENDING order + approval URL', r.status === 201 && p1.provider === 'PAYPAL' && p1.status === 'PENDING' && r.data.properties.checkoutUrl?.startsWith('https://pp.test/approve/'))
