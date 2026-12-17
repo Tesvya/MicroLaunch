@@ -225,6 +225,7 @@ check('the application shows the employer\'s message and the employer name', min
 }
 r = await employer.req('PATCH', `/applications/${appId}/review-work`, { decision: 'ACCEPT', message: 'Everything is complete, thank you.' })
 check('employer verifies the work (COMPLETED)', r.status === 200 && r.data.properties.applicationStatus === 'COMPLETED', JSON.stringify(r.data))
+r = await user.req('PUT', '/payments/payout-account/me', { provider: 'GCASH', destination: '0917 123 4567', accountName: 'Test User' }); check('worker saves a payout account (GCash)', r.status === 200 && r.data.properties.payoutAccount.provider === 'GCASH', JSON.stringify(r.data))
 r = await employer.req('POST', '/payments/pay', { applicationId: appId, method: 'BITCOIN', amount: 2000 }); check('invalid payment method rejected', r.status === 400)
 r = await employer.req('POST', '/payments/pay', { applicationId: appId, method: 'MOCK_GCASH', amount: 0 }); check('zero amount rejected', r.status === 400)
 {

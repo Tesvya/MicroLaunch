@@ -10,6 +10,8 @@ import { markSuccess, peso } from './payments.controller.js'
 import PaymentQr from './models/payment-qr.model.js'
 import { QR_METHOD, QR_LABEL } from './qr.controller.js'
 import { roundFilter } from './rounds.js'
+import PayoutAccount from './models/payout-account.model.js'
+import { GATEWAY_METHODS } from './payout.service.js'
 
 const METHODS = ['GCASH', 'MAYA', 'PAYPAL', 'QR_GCASH', 'QR_MAYA', 'QR_PAYPAL', 'QR_OTHER', 'MOCK_GCASH', 'MOCK_BANK_TRANSFER', 'MOCK_CARD']
 const ACTIVE = ['PENDING', 'SUCCESS']
@@ -44,6 +46,11 @@ export const payWorker = async (req, res) => {
         // Paying by QR means paying the worker's own uploaded QR code, so it has to exist first
         let qr = null
         if (String(method).startsWith('QR_')) { qr = await PaymentQr.findOne({ userId: app.userId._id }).select('provider').lean(); if (!qr) return res.status(409).json({ message: `${app.userId.name} has not uploaded a payment QR code yet. Ask them to add one on their profile.` }) }
+        // PayPal, GCash and Maya pay into the platform first, so the worker needs somewhere for MICROLAUNCH to send the money
+        if (GATEWAY_METHODS.includes(method) && !(await PayoutAccount.exists({ userId: app.userId._id }))) {
+            await createNotification({ userId: app.userId._id, notificationType: 'PAYMENT', title: 'Add your payout account', message: `The employer is ready to pay you for "${app.sideHustleId.title}". Add your payout account on your profile so MICROLAUNCH can send you the money.`, link: '/app/profile' })
+            return res.status(409).json({ message: `${app.userId.name} has not added a payout account yet, so there is nowhere to send the money. We asked them to add one. You can pay again once they have.` })
+        }
         // The unique index on PaymentLock lets exactly one request through, even for simultaneous clicks or two open tabs
         await PaymentLock.init()
         try { await PaymentLock.create({ applicationId: app._id }); claimedAppId = app._id }

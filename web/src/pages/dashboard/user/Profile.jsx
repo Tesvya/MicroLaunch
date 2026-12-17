@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { weeklyHours } from '../../../shared/hours'
 import { PaymentQrCard } from '../../../components/payments/PaymentQrCard'
+import { PayoutAccountCard } from '../../../components/payments/PayoutAccountCard'
 import { useForm, Controller } from 'react-hook-form'
 import { toast } from 'sonner'
 import { LuPlus, LuX } from 'react-icons/lu'
@@ -96,7 +97,7 @@ const Profile = () => {
         </Card>
         <Button type="submit" variant="accent" isLoading={isSaving}>Save profile</Button>
       </form>
-      <Card><h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">Get paid</h2><PaymentQrCard /></Card>
+      <Card><h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">Get paid</h2><div className="space-y-4"><PayoutAccountCard /><div><p className="mb-2 text-xs text-ink-muted">Optional: employers can also pay you directly by scanning your own QR code.</p><PaymentQrCard /></div></div></Card>
       <MyRatings />
     </div>
   )

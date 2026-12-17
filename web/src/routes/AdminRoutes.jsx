@@ -6,6 +6,7 @@ import AdminIdVerifications from '../pages/dashboard/admin/IdVerifications'
 import AdminListings from '../pages/dashboard/admin/Listings'
 import AdminApplications from '../pages/dashboard/admin/Applications'
 import AdminTransactions from '../pages/dashboard/admin/Transactions'
+import AdminPayouts from '../pages/dashboard/admin/Payouts'
 import AdminDisputes from '../pages/dashboard/admin/Disputes'
 import AdminUsers from '../pages/dashboard/admin/Users'
 import AdminReports from '../pages/dashboard/admin/Reports'
@@ -23,6 +24,7 @@ export const AdminRoutes = [
             { path: 'disputes', element: <AdminDisputes /> },
             { path: 'applications', element: <AdminApplications /> },
             { path: 'transactions', element: <AdminTransactions /> },
+            { path: 'payouts', element: <AdminPayouts /> },
             { path: 'users', element: <AdminUsers /> },
             { path: 'reports', element: <AdminReports /> },
             { path: 'activity-logs', element: <AdminActivityLogs /> },

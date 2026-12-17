@@ -6,6 +6,7 @@ import SideHustle from '../sidehustles/models/side-hustle.model.js'
 import { createNotification } from '../notifications/notifications.controller.js'
 import { publicClientUrl } from '../../shared/utils/urls.js'
 import { capturePaypalOrder, retrievePaymongoLink, getPaypalOrder } from './gateway.js'
+import { releasePayout } from './payout.service.js'
 
 export const peso = (n) => `\u20b1${Number(n).toLocaleString('en-PH')}`
 
@@ -28,6 +29,7 @@ export const markSuccess = async (t, rawResponse) => {
         if (!t.incomeEntryId && entry) { t.incomeEntryId = entry._id; await t.save() }
     } else if (t.incomeEntryId) await IncomeEntry.updateOne({ _id: t.incomeEntryId }, { $set: { payoutStatus: 'PAID' } })
     await createNotification({ userId: t.userId, notificationType: 'PAYMENT', title: 'Payment received', message: `The employer paid you ${peso(t.amount)} for "${title}" (${t.referenceNumber}). It was added to your Income Tracker automatically.` })
+    await releasePayout(t) // gateway payments land in the platform account, so send the worker's money on
     if (t.employerId) await createNotification({ userId: t.employerId, notificationType: 'PAYMENT', title: 'Payment confirmed', message: `Your payment of ${peso(t.amount)} for "${title}" (${t.referenceNumber}) was confirmed.` })
 }
 

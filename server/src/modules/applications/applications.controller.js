@@ -13,7 +13,8 @@ import { publicClientUrl } from '../../shared/utils/urls.js'
 import { detectFileType, unsupportedMessage, cleanFileName } from './fileTypes.js'
 import { withListingLock } from './listingLock.js'
 import { filledCountMap } from './filledCounts.js'
-import { summarizePayments } from './rounds.js'
+import { summarizePayments, withPayouts } from './rounds.js'
+import { accountSummaryFor } from '../payments/payoutAccount.controller.js'
 import PaymentLock from '../transactions/models/payment-lock.model.js'
 import { getWorkerRatingMap, getGivenRatings } from '../ratings/ratings.controller.js'
 
@@ -83,7 +84,7 @@ export const listMyApplications = async (req, res) => {
         const txs = await Transaction.find({ applicationId: { $in: apps.map((a) => a._id) } }).select('applicationId round status amount referenceNumber method provider requestedBy checkoutUrl simulatedGatewayResponse').sort({ createdAt: 1 }).lean()
         // The worker may see the QR link only for a payment request they made themselves, while it is waiting
         for (const t of txs) { if (!(t.requestedBy === 'WORKER' && t.status === 'PENDING')) delete t.checkoutUrl; t.expiresAt = t.simulatedGatewayResponse?.expiresAt || null; delete t.simulatedGatewayResponse }
-        const sums = summarizePayments(apps, txs)
+        const sums = await withPayouts(summarizePayments(apps, txs))
         const applications = apps.map((a) => { const s = sums.get(String(a._id)); return { ...a, round: s.round, payment: s.payment, paidRounds: s.paidRounds, totalPaid: s.totalPaid } })
         return res.status(200).json({ properties: { applications } })
     } catch (error) { return res.status(500).json({ message: error.message }) }
@@ -133,11 +134,12 @@ const decorate = async (apps, employerViewer = null) => {
     const verifiedByUser = new Map(verifications.map((v) => [String(v.userId), v]))
     const filled = await filledCountMap(apps.map((a) => a.sideHustleId?._id).filter(Boolean))
     const txs = await Transaction.find({ applicationId: { $in: apps.map((a) => a._id) } }).select('applicationId round status amount referenceNumber').sort({ createdAt: 1 }).lean()
-    const sums = summarizePayments(apps, txs)
+    const sums = await withPayouts(summarizePayments(apps, txs))
+    const payoutAccountOf = await accountSummaryFor(userIds)
     const ratingsOf = await getWorkerRatingMap(userIds.map(String))
     const qrOf = await qrSummaryFor(userIds)
     const givenByMe = await getGivenRatings(employerViewer, apps.filter((x) => x.applicationStatus === 'COMPLETED').map((x) => x._id))
-    return apps.map((a) => ({ ...a, workerQr: a.userId ? qrOf.get(String(a.userId._id)) || null : null, workerRatings: a.userId ? ratingsOf.get(String(a.userId._id)) || { summary: { average: 0, count: 0, wouldHireAgainPercent: null, wouldHireAgainCount: 0 }, reviews: [] } : null, myRating: givenByMe.get(String(a._id)) || null, applicantProfile: a.userId ? profileByUser.get(String(a.userId._id)) || null : null, applicantVerification: a.userId ? (() => { const v = verifiedByUser.get(String(a.userId._id)); if (!v) return null; return v.status === 'APPROVED' && v.documentType === 'PWD_ID' ? v : { ...v, disabilityTypes: [] } })() : null, approvedCount: a.sideHustleId ? filled.get(String(a.sideHustleId._id)) || 0 : 0, ...(() => { const s = sums.get(String(a._id)); return { round: s.round, payment: s.payment, paidRounds: s.paidRounds, totalPaid: s.totalPaid } })() }))
+    return apps.map((a) => ({ ...a, workerQr: a.userId ? qrOf.get(String(a.userId._id)) || null : null, workerPayoutAccount: a.userId ? payoutAccountOf.get(String(a.userId._id)) || null : null, workerRatings: a.userId ? ratingsOf.get(String(a.userId._id)) || { summary: { average: 0, count: 0, wouldHireAgainPercent: null, wouldHireAgainCount: 0 }, reviews: [] } : null, myRating: givenByMe.get(String(a._id)) || null, applicantProfile: a.userId ? profileByUser.get(String(a.userId._id)) || null : null, applicantVerification: a.userId ? (() => { const v = verifiedByUser.get(String(a.userId._id)); if (!v) return null; return v.status === 'APPROVED' && v.documentType === 'PWD_ID' ? v : { ...v, disabilityTypes: [] } })() : null, approvedCount: a.sideHustleId ? filled.get(String(a.sideHustleId._id)) || 0 : 0, ...(() => { const s = sums.get(String(a._id)); return { round: s.round, payment: s.payment, paidRounds: s.paidRounds, totalPaid: s.totalPaid } })() }))
 }
 const LISTING_FIELDS = 'title workMode payAmountMin payAmountMax payType openings status employerId'
 

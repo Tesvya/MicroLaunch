@@ -3,6 +3,7 @@ import { payWorker } from './payouts.controller.js'
 import { capturePaypal,paymongoWebhook,listMyTransactions,listEmployerTransactions,listAllTransactions,verifyPayment } from './payments.controller.js'
 import { getDemoPayment, confirmDemoPayment, declineDemoPayment, cancelDemoPayment, requestWorkerPayment } from './demo.controller.js'
 import { getMyQr, saveMyQr, deleteMyQr, getMyQrImage, getPaymentQrImage, confirmQrPayment } from './qr.controller.js'
+import { getMyPayoutAccount, saveMyPayoutAccount, deleteMyPayoutAccount, listMyPayouts, listAllPayouts, retryPayout, refreshOnePayout } from './payoutAccount.controller.js'
 import { parseAttachments } from '../applications/uploads.js'
 import { guard } from '../../shared/middlewares/guard.js'
 import { requireVerifiedEmployer } from '../employers/verifiedEmployer.js'
@@ -25,6 +26,14 @@ r.get('/qr/me',guard(['USER']),getMyQr)
 r.put('/qr/me',guard(['USER']),parseAttachments,saveMyQr)
 r.delete('/qr/me',guard(['USER']),deleteMyQr)
 r.get('/qr/me/image',guard(['USER']),getMyQrImage)
+// The worker's payout account (where MICROLAUNCH sends their money) and their payouts
+r.get('/payout-account/me',guard(['USER']),getMyPayoutAccount)
+r.put('/payout-account/me',guard(['USER']),saveMyPayoutAccount)
+r.delete('/payout-account/me',guard(['USER']),deleteMyPayoutAccount)
+r.get('/payouts/me',guard(['USER']),listMyPayouts)
+r.get('/payouts/admin/all',guard(['ADMIN']),listAllPayouts)
+r.post('/payouts/:id/retry',guard(['ADMIN']),retryPayout)
+r.post('/payouts/:id/refresh',guard(['ADMIN']),refreshOnePayout)
 r.get('/:id/qr',guard(['EMPLOYER','USER','ADMIN']),getPaymentQrImage)
 r.post('/:id/confirm',guard(['EMPLOYER']),requireVerifiedEmployer,confirmQrPayment)
 r.post('/:id/cancel',guard(['EMPLOYER','USER']),cancelDemoPayment)

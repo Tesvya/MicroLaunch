@@ -35,6 +35,7 @@ const ADMIN_NAV = [
     { to: '/admin/disputes', label: 'Disputes', icon: LuTriangleAlert },
     { to: '/admin/applications', label: 'Applications (view)', icon: LuClipboardList },
     { to: '/admin/transactions', label: 'Transactions (view)', icon: LuReceipt },
+    { to: '/admin/payouts', label: 'Payouts', icon: LuWallet },
     { to: '/admin/users', label: 'Manage Users', icon: LuUsers },
     { to: '/admin/reports', label: 'Reports', icon: LuFileText },
     { to: '/admin/activity-logs', label: 'Activity Logs', icon: LuActivity },

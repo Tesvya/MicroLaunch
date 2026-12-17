@@ -17,26 +17,34 @@ const peso = (n) => `₱${Number(n || 0).toLocaleString('en-PH')}`
 const TONE = { PENDING: 'amber', APPROVED: 'success', SUBMITTED: 'amber', COMPLETED: 'success', REJECTED: 'danger', CANCELLED: 'neutral' }
 const LABEL = { PENDING: 'Pending', APPROVED: 'Approved, working', SUBMITTED: 'Work submitted', COMPLETED: 'Work verified', REJECTED: 'Rejected', CANCELLED: 'Cancelled' }
 
+const PAYOUT_EMPLOYER = { WAITING: 'The worker still needs to add a payout account, then the money is sent.', PENDING: 'The money is being sent to the worker.', PROCESSING: 'The money is on its way to the worker.', SENT: 'The money was sent to the worker.', FAILED: 'Sending to the worker hit a problem. An administrator will retry it.' }
+
 const PayForm = ({ app, busy, onPay, onCancel, gateways = {} }) => {
   const l = app.sideHustleId
   const [amount, setAmount] = useState(String(l?.payAmountMax || l?.payAmountMin || ''))
   const qr = app.workerQr
-  const [method, setMethod] = useState(gateways.paypal ? 'PAYPAL' : gateways.paymongo ? 'GCASH' : qr ? `QR_${qr.provider}` : 'MOCK_GCASH')
+  const acct = app.workerPayoutAccount // where MICROLAUNCH sends the worker's money after a PayPal, GCash or Maya payment
+  const real = Boolean(gateways.paypal || gateways.paymongo)
+  const canGateway = real && Boolean(acct)
+  const [method, setMethod] = useState(canGateway ? (gateways.paypal ? 'PAYPAL' : 'GCASH') : qr ? `QR_${qr.provider}` : real ? 'NONE' : 'MOCK_GCASH')
   return (
     <div className="mt-4 rounded-xl border border-ink-faint/20 bg-canvas p-4">
       <p className="mb-3 text-sm text-ink-muted">Listing pay: {peso(l?.payAmountMin)}{l?.payAmountMax && l.payAmountMax !== l.payAmountMin ? `–${peso(l.payAmountMax)}` : ''} ({(l?.payType || '').replace('_', ' ').toLowerCase()}). Enter what you are paying for this work.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Amount (PHP)"><Input type="number" min="1" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
         <Field label="Payment method"><Select value={method} onChange={(e) => setMethod(e.target.value)}>
-          {gateways.paypal ? <option value="PAYPAL">PayPal</option> : null}
-          {gateways.paymongo ? <option value="GCASH">GCash</option> : null}
-          {gateways.paymongo ? <option value="MAYA">Maya</option> : null}
+          {gateways.paypal ? <option value="PAYPAL" disabled={!acct}>PayPal</option> : null}
+          {gateways.paymongo ? <option value="GCASH" disabled={!acct}>GCash</option> : null}
+          {gateways.paymongo ? <option value="MAYA" disabled={!acct}>Maya</option> : null}
           {qr ? <option value={`QR_${qr.provider}`}>Scan the worker&apos;s {qr.providerLabel} QR code{qr.accountName ? ` (${qr.accountName})` : ''}</option> : <option value="QR_NONE" disabled>The worker has not uploaded a payment QR yet</option>}
-          <option value="MOCK_GCASH">Instant simulated payment (demo, no QR)</option>
+          {real ? null : <option value="MOCK_GCASH">Instant simulated payment (test mode, no QR)</option>}
+          {real && !qr && !acct ? <option value="NONE" disabled>Waiting for the worker&apos;s payout account</option> : null}
         </Select></Field>
       </div>
+      {real && acct ? <p className="mt-3 text-sm text-ink-muted">Pay with PayPal, GCash or Maya and MICROLAUNCH sends the money on to the worker&apos;s {acct.providerLabel} account ({acct.accountName}, {acct.hint}) as soon as your payment is confirmed.</p> : null}
+      {real && !acct ? <p className="mt-3 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-ink-900">{app.userId?.name || 'The worker'} has not added a payout account yet, so PayPal, GCash and Maya are unavailable for now. {qr ? 'You can pay by scanning their QR code instead, or wait until they add one.' : 'Ask them to add one on their profile.'}</p> : null}
       <div className="mt-3 flex gap-2">
-        <Button size="sm" variant="accent" isLoading={busy} disabled={!(Number(amount) > 0) || method === 'QR_NONE'} onClick={() => onPay({ amount: Number(amount), method })}>Pay {Number(amount) > 0 ? peso(amount) : ''}</Button>
+        <Button size="sm" variant="accent" isLoading={busy} disabled={!(Number(amount) > 0) || method === 'QR_NONE' || method === 'NONE'} onClick={() => onPay({ amount: Number(amount), method })}>Pay {Number(amount) > 0 ? peso(amount) : ''}</Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </div>
@@ -179,7 +187,7 @@ const EmployerApplicants = () => {
                             ? <button type="button" onClick={() => setRatingId(app._id)} className="inline-flex items-center gap-2 rounded-xl border border-amber-500/40 px-3 py-1.5 text-sm text-amber-500 hover:bg-amber-100/30"><StarRow value={app.myRating.stars} size="h-3.5 w-3.5" /> Your rating &middot; Edit</button>
                             : <Button size="sm" variant="ghost" className="border border-amber-500/40 text-amber-500" onClick={() => setRatingId(app._id)}><LuStar className="h-3.5 w-3.5" /> Rate this worker</Button>) : null}
                           {paying ? <Link to="/employer/payments" className="text-sm font-medium text-amber-500 hover:underline">Finish or check the payment under Payments</Link> : null}
-                          {paid ? <p className="text-sm text-success-600">Paid {peso(app.payment.amount)}. The worker&rsquo;s earnings were recorded automatically.</p> : null}
+                          {paid ? <p className="text-sm text-success-600">Paid {peso(app.payment.amount)}. The worker&rsquo;s earnings were recorded automatically.{app.payment.payout ? ` ${PAYOUT_EMPLOYER[app.payment.payout.status] || ''}` : ''}</p> : null}
                           {app.applicationStatus === 'COMPLETED' && paid ? <><Button size="sm" variant="ghost" className="border border-ink-faint/30" onClick={() => setActing({ id: app._id, mode: 'nextround' })}>Start round {(app.round || 1) + 1}</Button><span className="text-xs text-ink-muted">Need more work from this person? Start another round. Otherwise the job is finished.</span></> : null}
                         </div>
                       )}

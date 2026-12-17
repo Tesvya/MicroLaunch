@@ -34,6 +34,18 @@ const WorkForm = ({ app, onDone, onCancel }) => {
   )
 }
 
+const PAYOUT_NAME = { PAYPAL: 'PayPal', GCASH: 'GCash', MAYA: 'Maya' }
+/** Is the worker's money on its way? Shows where MICROLAUNCH is sending it and how far along it is. */
+const PayoutLine = ({ payout }) => {
+  const to = PAYOUT_NAME[payout.provider] || 'your payout account'
+  const test = payout.mode === 'SIMULATED' ? ' (test mode, no real money moves)' : ''
+  if (payout.status === 'SENT') return <span className="text-success-600">Sent to your {to}{test}.</span>
+  if (payout.status === 'PROCESSING') return <span>On its way to your {to}. This can take a little while.</span>
+  if (payout.status === 'PENDING') return <span>Being sent to your {to}.</span>
+  if (payout.status === 'FAILED') return <span className="text-danger-600">We could not send it to your {to} yet. Check your payout account on your <Link to="/app/profile" className="font-medium underline">profile</Link>; an administrator will retry it.</span>
+  return <span className="text-amber-500">Waiting for you: add your payout account on your <Link to="/app/profile" className="font-medium underline">profile</Link> and we will send it.</span>
+}
+
 // Worker asks to be paid for verified work. The employer scans the worker's own uploaded payment QR and confirms.
 const RequestPaymentForm = ({ app, onDone, onCancel }) => {
   const l = app.sideHustleId
@@ -121,7 +133,7 @@ const MyApplications = () => {
                       : (!app.payment || app.payment.status === 'FAILED') && payId !== app._id
                         ? <div className="flex flex-wrap items-center gap-3 rounded-xl bg-canvas px-4 py-3 text-sm text-ink-900"><span className="flex-1">Verified. {app.payment?.status === 'FAILED' ? 'The last payment was closed. ' : ''}Request your payment and the employer scans the payment QR code from your profile, or wait for them to pay you.</span><Button size="sm" variant="accent" onClick={() => setPayId(app._id)}>Request payment</Button></div>
                         : (!app.payment || app.payment.status === 'FAILED') ? <RequestPaymentForm app={app} onDone={() => { setPayId(null); fetchMyApplications() }} onCancel={() => setPayId(null)} />
-                    : <p className="rounded-xl bg-canvas px-4 py-3 text-sm text-ink-900">{app.payment?.status === 'SUCCESS' ? <>Paid <span className="font-semibold text-success-600">{peso(app.payment.amount)}</span> &middot; ref {app.payment.referenceNumber}. It is in your <Link to="/app/income" className="font-medium underline">Income Tracker</Link>.</>
+                    : <p className="rounded-xl bg-canvas px-4 py-3 text-sm text-ink-900">{app.payment?.status === 'SUCCESS' ? <>Paid <span className="font-semibold text-success-600">{peso(app.payment.amount)}</span> &middot; ref {app.payment.referenceNumber}. It is in your <Link to="/app/income" className="font-medium underline">Income Tracker</Link>.{app.payment.payout ? <span className="mt-1 block"><PayoutLine payout={app.payment.payout} /></span> : null}</>
                       : app.payment?.status === 'PENDING' ? 'The employer started the payment. It will be confirmed here once it goes through.'
                       : 'Verified. Waiting for the employer to send your payment.'}</p>
                   ) : null}
