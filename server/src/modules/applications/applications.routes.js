@@ -1,5 +1,5 @@
 import express from 'express'
-import { applyToSideHustle, listMyApplications, cancelApplication, downloadAttachment, listAllApplications, listEmployerApplications, updateApplicationStatus, submitWork, reviewWork } from './applications.controller.js'
+import { applyToSideHustle, listMyApplications, cancelApplication, downloadAttachment, listAllApplications, listEmployerApplications, updateApplicationStatus, submitWork, reviewWork, startNextRound } from './applications.controller.js'
 import { validateRequest } from '../../shared/middlewares/validateRequest.js'
 import { createApplicationSchema, updateApplicationStatusSchema } from './applications.validator.js'
 import { parseAttachments } from './uploads.js'
@@ -17,5 +17,6 @@ r.post('/:id/submit-work', guard(['USER']), parseAttachments, submitWork)
 r.get('/employer/all', guard(['EMPLOYER']), listEmployerApplications)
 r.patch('/:id/status', guard(['EMPLOYER']), requireVerifiedEmployer, validateRequest(updateApplicationStatusSchema), updateApplicationStatus)
 r.patch('/:id/review-work', guard(['EMPLOYER']), requireVerifiedEmployer, reviewWork)
+r.post('/:id/next-round', guard(['EMPLOYER']), requireVerifiedEmployer, startNextRound)
 r.get('/admin/all', guard(['ADMIN']), listAllApplications) // read-only monitoring
 export default r

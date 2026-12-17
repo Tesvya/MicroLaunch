@@ -92,7 +92,7 @@ const MyApplications = () => {
                     <div className="flex min-w-0 items-start gap-3">
                       <Avatar name={l?.employerId?.name || l?.title} />
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold text-ink-900">{l?.title || 'Side-hustle listing'}</h3><Badge tone={TONE[st] || 'neutral'}>{LABEL[st] || st}</Badge></div>
+                        <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold text-ink-900">{l?.title || 'Side-hustle listing'}</h3><Badge tone={TONE[st] || 'neutral'}>{LABEL[st] || st}</Badge>{app.round > 1 ? <Badge tone="neutral">Round {app.round}</Badge> : null}{app.paidRounds > 0 && app.round > 1 ? <Badge tone="success">Paid so far {peso(app.totalPaid)}</Badge> : null}</div>
                         <p className="mt-1 text-xs text-ink-muted">{[l?.employerId?.name ? `by ${l.employerId.name}` : null, l?.workMode, l?.payAmountMin ? `₱${l.payAmountMin}–${l.payAmountMax}` : null, `Applied ${new Date(app.applicationDate).toLocaleDateString()}`].filter(Boolean).join(' · ')}</p>
                       </div>
                     </div>

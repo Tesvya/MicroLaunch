@@ -12,6 +12,7 @@ export const deleteListing = async (id) => apiInstance.delete(`side-hustles/${id
 export const listApplicants = async (status = '') => apiInstance.get('applications/employer/all', { params: status ? { status } : {} })
 export const decideApplicant = async (id, applicationStatus, decisionMessage) => apiInstance.patch(`applications/${id}/status`, { applicationStatus, decisionMessage })
 export const reviewWork = async (id, decision, message) => apiInstance.patch(`applications/${id}/review-work`, { decision, message })
+export const startNextRound = async (id, message) => apiInstance.post(`applications/${id}/next-round`, { message })
 export const payWorker = async (data) => apiInstance.post('payments/pay', data)
 export const getPaymentMethods = async () => apiInstance.get('payments/methods')
 export const listEmployerPayments = async () => apiInstance.get('payments/employer/me')

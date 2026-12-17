@@ -13,6 +13,8 @@ import { publicClientUrl } from '../../shared/utils/urls.js'
 import { detectFileType, unsupportedMessage, cleanFileName } from './fileTypes.js'
 import { withListingLock } from './listingLock.js'
 import { filledCountMap } from './filledCounts.js'
+import { summarizePayments } from './rounds.js'
+import PaymentLock from '../transactions/models/payment-lock.model.js'
 import { getWorkerRatingMap, getGivenRatings } from '../ratings/ratings.controller.js'
 
 
@@ -78,11 +80,11 @@ export const applyToSideHustle = async (req, res) => {
 export const listMyApplications = async (req, res) => {
     try {
         const apps = await Application.find({ userId: req.user._id }).populate({ path: 'sideHustleId', select: 'title workMode payAmountMin payAmountMax payType location status employerId', populate: { path: 'employerId', select: 'name' } }).sort({ applicationDate: -1 }).lean()
-        const txs = await Transaction.find({ applicationId: { $in: apps.map((a) => a._id) } }).select('applicationId status amount referenceNumber method provider requestedBy checkoutUrl simulatedGatewayResponse').sort({ createdAt: 1 }).lean()
+        const txs = await Transaction.find({ applicationId: { $in: apps.map((a) => a._id) } }).select('applicationId round status amount referenceNumber method provider requestedBy checkoutUrl simulatedGatewayResponse').sort({ createdAt: 1 }).lean()
         // The worker may see the QR link only for a payment request they made themselves, while it is waiting
         for (const t of txs) { if (!(t.requestedBy === 'WORKER' && t.status === 'PENDING')) delete t.checkoutUrl; t.expiresAt = t.simulatedGatewayResponse?.expiresAt || null; delete t.simulatedGatewayResponse }
-        const payment = new Map(); for (const t of txs) { if (payment.get(String(t.applicationId))?.status !== 'SUCCESS') payment.set(String(t.applicationId), t) } // a paid one always wins
-        const applications = apps.map((a) => ({ ...a, payment: payment.get(String(a._id)) || null }))
+        const sums = summarizePayments(apps, txs)
+        const applications = apps.map((a) => { const s = sums.get(String(a._id)); return { ...a, round: s.round, payment: s.payment, paidRounds: s.paidRounds, totalPaid: s.totalPaid } })
         return res.status(200).json({ properties: { applications } })
     } catch (error) { return res.status(500).json({ message: error.message }) }
 }
@@ -130,12 +132,12 @@ const decorate = async (apps, employerViewer = null) => {
     const profileByUser = new Map(profiles.map((p) => [String(p.userId), p]))
     const verifiedByUser = new Map(verifications.map((v) => [String(v.userId), v]))
     const filled = await filledCountMap(apps.map((a) => a.sideHustleId?._id).filter(Boolean))
-    const txs = await Transaction.find({ applicationId: { $in: apps.map((a) => a._id) } }).select('applicationId status amount referenceNumber').sort({ createdAt: 1 }).lean()
-    const payment = new Map(); for (const t of txs) { if (payment.get(String(t.applicationId))?.status !== 'SUCCESS') payment.set(String(t.applicationId), t) }
+    const txs = await Transaction.find({ applicationId: { $in: apps.map((a) => a._id) } }).select('applicationId round status amount referenceNumber').sort({ createdAt: 1 }).lean()
+    const sums = summarizePayments(apps, txs)
     const ratingsOf = await getWorkerRatingMap(userIds.map(String))
     const qrOf = await qrSummaryFor(userIds)
     const givenByMe = await getGivenRatings(employerViewer, apps.filter((x) => x.applicationStatus === 'COMPLETED').map((x) => x._id))
-    return apps.map((a) => ({ ...a, workerQr: a.userId ? qrOf.get(String(a.userId._id)) || null : null, workerRatings: a.userId ? ratingsOf.get(String(a.userId._id)) || { summary: { average: 0, count: 0, wouldHireAgainPercent: null, wouldHireAgainCount: 0 }, reviews: [] } : null, myRating: givenByMe.get(String(a._id)) || null, applicantProfile: a.userId ? profileByUser.get(String(a.userId._id)) || null : null, applicantVerification: a.userId ? (() => { const v = verifiedByUser.get(String(a.userId._id)); if (!v) return null; return v.status === 'APPROVED' && v.documentType === 'PWD_ID' ? v : { ...v, disabilityTypes: [] } })() : null, approvedCount: a.sideHustleId ? filled.get(String(a.sideHustleId._id)) || 0 : 0, payment: payment.get(String(a._id)) || null }))
+    return apps.map((a) => ({ ...a, workerQr: a.userId ? qrOf.get(String(a.userId._id)) || null : null, workerRatings: a.userId ? ratingsOf.get(String(a.userId._id)) || { summary: { average: 0, count: 0, wouldHireAgainPercent: null, wouldHireAgainCount: 0 }, reviews: [] } : null, myRating: givenByMe.get(String(a._id)) || null, applicantProfile: a.userId ? profileByUser.get(String(a.userId._id)) || null : null, applicantVerification: a.userId ? (() => { const v = verifiedByUser.get(String(a.userId._id)); if (!v) return null; return v.status === 'APPROVED' && v.documentType === 'PWD_ID' ? v : { ...v, disabilityTypes: [] } })() : null, approvedCount: a.sideHustleId ? filled.get(String(a.sideHustleId._id)) || 0 : 0, ...(() => { const s = sums.get(String(a._id)); return { round: s.round, payment: s.payment, paidRounds: s.paidRounds, totalPaid: s.totalPaid } })() }))
 }
 const LISTING_FIELDS = 'title workMode payAmountMin payAmountMax payType openings status employerId'
 
@@ -260,5 +262,30 @@ export const reviewWork = async (req, res) => {
             : { title: 'Changes requested', message: `The employer asked for changes on "${app.sideHustleId.title}". ${message} Fix them and submit again.` }) })
         await logActivity({ adminId: req.user._id, activity: `${decision === 'ACCEPT' ? 'Verified work of' : 'Requested changes from'} ${app.userId?.name || 'a deleted user'} for "${app.sideHustleId.title}"`, module: 'APPLICATIONS' })
         return res.status(200).json({ message: decision === 'ACCEPT' ? 'Work verified' : 'Changes requested', properties: { applicationStatus: next } })
+    } catch (error) { return res.status(500).json({ message: error.message }) }
+}
+
+/**
+ * EMPLOYER: starts the next round of paid work with the same worker. Only possible once the current round has been paid.
+ * COMPLETED (paid) -> APPROVED again, with the employer's instructions for the new round. Earlier rounds stay on record.
+ */
+export const startNextRound = async (req, res) => {
+    try {
+        const message = String(req.body.message || '').trim().slice(0, 500)
+        if (message.length < 10) return res.status(400).json({ message: 'Tell the worker what the next round is about (at least 10 characters).' })
+        const app = await Application.findById(req.params.id).populate('userId', 'name').populate('sideHustleId', 'title employerId')
+        if (!app || !app.sideHustleId || !app.userId || String(app.sideHustleId.employerId) !== String(req.user._id)) return res.status(404).json({ message: 'Application not found' })
+        if (app.applicationStatus !== 'COMPLETED') return res.status(409).json({ message: 'Verify and pay the current round before starting the next one.' })
+        const round = app.round || 1
+        const paid = await Transaction.findOne({ applicationId: app._id, status: 'SUCCESS', round: round === 1 ? { $in: [1, null] } : round }).select('amount referenceNumber completedAt').lean()
+        if (!paid) return res.status(409).json({ message: 'This round has not been paid yet. Pay it first, then start the next round.' })
+        const finished = { round, submission: app.submission || undefined, reviewNote: app.reviewNote || '', amount: paid.amount, referenceNumber: paid.referenceNumber, paidAt: paid.completedAt || null }
+        // Only one request can move the work from this round to the next
+        const saved = await Application.updateOne({ _id: app._id, applicationStatus: 'COMPLETED', round: round === 1 ? { $in: [1, null] } : round }, { $set: { applicationStatus: 'APPROVED', round: round + 1, decisionMessage: message, reviewNote: '', decidedAt: new Date(), decidedBy: req.user._id, updatedAt: new Date() }, $unset: { submission: 1 }, $push: { pastRounds: finished } })
+        if (!saved.modifiedCount) return res.status(409).json({ message: 'This application was just changed. Refresh and try again.' })
+        await PaymentLock.deleteOne({ applicationId: app._id }).catch(() => {}) // the finished round's payment lock; the new round can be paid once again
+        await createNotification({ userId: app.userId._id, notificationType: 'APPLICATION', title: `Round ${round + 1} started`, message: `The employer started round ${round + 1} of "${app.sideHustleId.title}". Message: ${message} Submit your proof of completion when it is done.` })
+        await logActivity({ adminId: req.user._id, activity: `Started round ${round + 1} of "${app.sideHustleId.title}" with ${app.userId.name}`, module: 'APPLICATIONS' })
+        return res.status(200).json({ message: `Round ${round + 1} started`, properties: { round: round + 1 } })
     } catch (error) { return res.status(500).json({ message: error.message }) }
 }

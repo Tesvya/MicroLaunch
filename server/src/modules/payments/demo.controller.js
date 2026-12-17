@@ -11,6 +11,7 @@ import { publicClientUrl } from '../../shared/utils/urls.js'
 import { markSuccess, peso } from './payments.controller.js'
 import PaymentQr from './models/payment-qr.model.js'
 import { QR_METHOD, QR_LABEL } from './qr.controller.js'
+import { roundFilter } from './rounds.js'
 
 // QR demo checkout. The employer gets a QR code; scanning it opens an approval page (the "customer's phone").
 // Approving it confirms the payment exactly like a real gateway callback would: the transaction is marked paid and the
@@ -111,13 +112,13 @@ export const requestWorkerPayment = async (req, res) => {
         const method = QR_METHOD[qr.provider]
         // A fixed-price job has one agreed price; for other pay types the employer sees the amount before approving and can decline
         if (l.payType === 'FIXED' && l.payAmountMax > 0 && (amount < l.payAmountMin || amount > l.payAmountMax)) return res.status(400).json({ message: `This job pays a fixed amount between ₱${l.payAmountMin} and ₱${l.payAmountMax}.` })
-        if (await Transaction.exists({ applicationId: app._id, status: { $in: ACTIVE } })) return res.status(409).json({ message: 'This work was already paid or a payment is in progress.' })
+        if (await Transaction.exists({ applicationId: app._id, ...roundFilter(app.round), status: { $in: ACTIVE } })) return res.status(409).json({ message: 'This work was already paid or a payment is in progress.' })
         await PaymentLock.init()
         try { await PaymentLock.create({ applicationId: app._id }); claimed = app._id }
         catch (e) { if (e?.code === 11000) return res.status(409).json({ message: 'This work was already paid or a payment is in progress.' }); throw e }
         const referenceNumber = genRef()
         const gr = { provider: 'WORKER_QR', referenceId: referenceNumber, checkoutUrl: null, rawResponse: { note: 'Waiting for the employer to scan the worker\'s QR code and confirm they sent the payment.' } }
-        const t = await Transaction.create({ userId: req.user._id, employerId: l.employerId, applicationId: app._id, method, amount, referenceNumber, status: 'PENDING', requestedBy: 'WORKER', provider: gr.provider, gatewayReferenceId: gr.referenceId, checkoutUrl: gr.checkoutUrl, simulatedGatewayResponse: gr.rawResponse })
+        const t = await Transaction.create({ userId: req.user._id, employerId: l.employerId, applicationId: app._id, round: app.round || 1, method, amount, referenceNumber, status: 'PENDING', requestedBy: 'WORKER', provider: gr.provider, gatewayReferenceId: gr.referenceId, checkoutUrl: gr.checkoutUrl, simulatedGatewayResponse: gr.rawResponse })
         txId = t._id
         await createNotification({ userId: l.employerId, notificationType: 'PAYMENT', title: 'Payment requested', message: `${req.user.name} requested ${peso(amount)} for "${l.title}" (${referenceNumber}). Open Payments to see their ${QR_LABEL[qr.provider]} QR code, scan it with your wallet app, send the money, then confirm.`, link: '/employer/payments' })
         const out = t.toObject(); delete out.simulatedGatewayResponse

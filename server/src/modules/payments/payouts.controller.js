@@ -9,6 +9,7 @@ import { createPaymongoLink, createPaypalOrder } from './gateway.js'
 import { markSuccess, peso } from './payments.controller.js'
 import PaymentQr from './models/payment-qr.model.js'
 import { QR_METHOD, QR_LABEL } from './qr.controller.js'
+import { roundFilter } from './rounds.js'
 
 const METHODS = ['GCASH', 'MAYA', 'PAYPAL', 'QR_GCASH', 'QR_MAYA', 'QR_PAYPAL', 'QR_OTHER', 'MOCK_GCASH', 'MOCK_BANK_TRANSFER', 'MOCK_CARD']
 const ACTIVE = ['PENDING', 'SUCCESS']
@@ -39,7 +40,7 @@ export const payWorker = async (req, res) => {
         const app = await Application.findById(String(applicationId)).populate('sideHustleId', 'title employerId').populate('userId', 'name')
         if (!app || !app.userId || String(app.sideHustleId?.employerId) !== String(req.user._id)) return res.status(404).json({ message: 'Application not found' })
         if (app.applicationStatus !== 'COMPLETED') return res.status(409).json({ message: 'Verify the worker\'s submitted work before paying. Only verified, completed work can be paid.' })
-        if (await Transaction.exists({ applicationId: app._id, status: { $in: ACTIVE } })) return res.status(409).json({ message: 'This work was already paid or a payment is in progress.' })
+        if (await Transaction.exists({ applicationId: app._id, ...roundFilter(app.round), status: { $in: ACTIVE } })) return res.status(409).json({ message: 'This work was already paid or a payment is in progress.' })
         // Paying by QR means paying the worker's own uploaded QR code, so it has to exist first
         let qr = null
         if (String(method).startsWith('QR_')) { qr = await PaymentQr.findOne({ userId: app.userId._id }).select('provider').lean(); if (!qr) return res.status(409).json({ message: `${app.userId.name} has not uploaded a payment QR code yet. Ask them to add one on their profile.` }) }
@@ -48,7 +49,7 @@ export const payWorker = async (req, res) => {
         try { await PaymentLock.create({ applicationId: app._id }); claimedAppId = app._id }
         catch (e) { if (e?.code === 11000) return res.status(409).json({ message: 'This work was already paid or a payment is in progress.' }); throw e }
 
-        const t = await Transaction.create({ userId: app.userId._id, employerId: req.user._id, applicationId: app._id, method: qr ? QR_METHOD[qr.provider] : method, amount, referenceNumber: genRef(), status: 'PENDING' })
+        const t = await Transaction.create({ userId: app.userId._id, employerId: req.user._id, applicationId: app._id, round: app.round || 1, method: qr ? QR_METHOD[qr.provider] : method, amount, referenceNumber: genRef(), status: 'PENDING' })
         txId = t._id
         const gr = await startGatewayPayment(t)
         t.provider = gr.provider; t.gatewayReferenceId = gr.referenceId; t.checkoutUrl = gr.checkoutUrl || null; t.simulatedGatewayResponse = gr.rawResponse

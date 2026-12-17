@@ -3,7 +3,7 @@ import { disabilityLabel } from '../../../shared/accessibility'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { LuChevronDown, LuChevronUp, LuBadgeCheck, LuClock, LuMessageSquare, LuPaperclip, LuClipboardCheck, LuStar } from 'react-icons/lu'
-import { listApplicants, decideApplicant, reviewWork, payWorker, getPaymentMethods } from '../../../services/employer/employer.service'
+import { listApplicants, decideApplicant, reviewWork, payWorker, getPaymentMethods, startNextRound } from '../../../services/employer/employer.service'
 import { AttachmentList } from '../../../components/applications/AttachmentList'
 import { MessageBox } from '../../../components/dashboard/MessageBox'
 import { Badge, Card } from '../../../components/ui/Card'
@@ -68,6 +68,7 @@ const EmployerApplicants = () => {
     finally { await load(); setBusyId(null) }
   }
   const decide = (id, status, msg) => run(id, () => decideApplicant(id, status, msg), status === 'REJECTED' ? 'Applicant rejected and notified' : 'Applicant approved and notified')
+  const nextRound = (id, msg) => run(id, () => startNextRound(id, msg), (r) => `Round ${r.data?.properties?.round || ''} started. The worker was notified.`)
   const review = (id, decision, msg) => run(id, () => reviewWork(id, decision, msg), decision === 'ACCEPT' ? 'Work verified. You can pay now.' : 'Changes requested')
   const pay = (id, data) => run(id, () => payWorker({ applicationId: id, ...data }), (r) => {
     if (['DEMO_QR', 'WORKER_QR'].includes(r.data?.properties?.transaction?.provider)) { navigate('/employer/payments'); return 'Payment started. Scan the worker\'s QR code, send the money, then confirm it on this page.' }
@@ -102,7 +103,8 @@ const EmployerApplicants = () => {
                 <div className="flex flex-wrap items-center gap-2">
                   {v?.status === 'APPROVED' ? <Badge tone="success"><LuBadgeCheck className="mr-1 h-3 w-3" />ID verified{v.autoVerified ? ' (automatic)' : ''}</Badge> : null}{v?.disabilityTypes?.length ? <Badge tone="neutral">PWD: {v.disabilityTypes.map(disabilityLabel).join(', ')}</Badge> : null}
                   {app.workerRatings?.summary?.count ? <Badge tone="amber"><LuStar className="mr-1 h-3 w-3 fill-amber-500" />{app.workerRatings.summary.average.toFixed(1)} ({app.workerRatings.summary.count})</Badge> : null}
-                  {paid ? <Badge tone="success">Paid {peso(app.payment.amount)}</Badge> : paying ? <Badge tone="amber"><LuClock className="mr-1 h-3 w-3" />Payment pending</Badge> : null}
+                  {app.round > 1 ? <Badge tone="neutral">Round {app.round}</Badge> : null}{app.paidRounds > 1 ? <Badge tone="success">Total paid {peso(app.totalPaid)}</Badge> : null}
+                  {paid ? <Badge tone="success">{app.round > 1 ? 'This round paid' : 'Paid'} {peso(app.payment.amount)}</Badge> : paying ? <Badge tone="amber"><LuClock className="mr-1 h-3 w-3" />Payment pending</Badge> : null}
                   <Badge tone={TONE[app.applicationStatus] || 'neutral'}>{LABEL[app.applicationStatus] || app.applicationStatus}</Badge>
                   {open ? <LuChevronUp className="h-4 w-4 text-ink-muted" /> : <LuChevronDown className="h-4 w-4 text-ink-muted" />}
                 </div>
@@ -158,6 +160,7 @@ const EmployerApplicants = () => {
                       : mode === 'reject' ? <MessageBox label="Reason for rejection (sent to the applicant)" placeholder="e.g. We need someone with at least 6 months of customer-service experience." submitLabel="Reject and notify applicant" tone="danger" busy={busyId === app._id} onSubmit={(m) => decide(app._id, 'REJECTED', m)} onCancel={() => setActing(null)} />
                       : mode === 'accept' ? <MessageBox label="Confirmation message to the worker" placeholder="e.g. Everything is complete, thank you. I will send the payment today." submitLabel="Verify work" busy={busyId === app._id} onSubmit={(m) => review(app._id, 'ACCEPT', m)} onCancel={() => setActing(null)} />
                       : mode === 'changes' ? <MessageBox label="What should the worker change?" placeholder="e.g. Captions 4 and 7 need a call to action." submitLabel="Request changes" tone="danger" busy={busyId === app._id} onSubmit={(m) => review(app._id, 'REQUEST_CHANGES', m)} onCancel={() => setActing(null)} />
+                      : mode === 'nextround' ? <MessageBox label={`Instructions for round ${(app.round || 1) + 1}`} placeholder="e.g. Same task again for next week: please send the new batch by Friday." submitLabel={`Start round ${(app.round || 1) + 1}`} busy={busyId === app._id} onSubmit={(m) => nextRound(app._id, m)} onCancel={() => setActing(null)} />
                       : mode === 'pay' ? <PayForm gateways={gateways} app={app} busy={busyId === app._id} onPay={(d) => pay(app._id, d)} onCancel={() => setActing(null)} />
                       : ratingId === app._id ? <RateWorkerForm application={app} existing={app.myRating} onCancel={() => setRatingId(null)} onSaved={() => { setRatingId(null); load() }} />
                       : (
@@ -166,7 +169,7 @@ const EmployerApplicants = () => {
                             <Button size="sm" variant="accent" onClick={() => setActing({ id: app._id, mode: 'approve' })}>Approve</Button>
                             <Button size="sm" variant="ghost" className="border border-danger-600/30 text-danger-600" onClick={() => setActing({ id: app._id, mode: 'reject' })}>Reject</Button>
                           </>) : null}
-                          {app.applicationStatus === 'APPROVED' ? <><p className="text-sm text-ink-muted">Waiting for the worker to submit proof of the finished work.</p><Button size="sm" variant="ghost" className="border border-danger-600/30 text-danger-600" onClick={() => setActing({ id: app._id, mode: 'reject' })}>Withdraw approval</Button></> : null}
+                          {app.applicationStatus === 'APPROVED' ? <><p className="text-sm text-ink-muted">Waiting for the worker to submit proof of the finished work{app.round > 1 ? ` for round ${app.round}` : ''}.</p><Button size="sm" variant="ghost" className="border border-danger-600/30 text-danger-600" onClick={() => setActing({ id: app._id, mode: 'reject' })}>Withdraw approval</Button></> : null}
                           {app.applicationStatus === 'SUBMITTED' ? (<>
                             <Button size="sm" variant="accent" onClick={() => setActing({ id: app._id, mode: 'accept' })}>Verify work</Button>
                             <Button size="sm" variant="ghost" className="border border-ink-faint/30" onClick={() => setActing({ id: app._id, mode: 'changes' })}>Request changes</Button>
@@ -177,6 +180,7 @@ const EmployerApplicants = () => {
                             : <Button size="sm" variant="ghost" className="border border-amber-500/40 text-amber-500" onClick={() => setRatingId(app._id)}><LuStar className="h-3.5 w-3.5" /> Rate this worker</Button>) : null}
                           {paying ? <Link to="/employer/payments" className="text-sm font-medium text-amber-500 hover:underline">Finish or check the payment under Payments</Link> : null}
                           {paid ? <p className="text-sm text-success-600">Paid {peso(app.payment.amount)}. The worker&rsquo;s earnings were recorded automatically.</p> : null}
+                          {app.applicationStatus === 'COMPLETED' && paid ? <><Button size="sm" variant="ghost" className="border border-ink-faint/30" onClick={() => setActing({ id: app._id, mode: 'nextround' })}>Start round {(app.round || 1) + 1}</Button><span className="text-xs text-ink-muted">Need more work from this person? Start another round. Otherwise the job is finished.</span></> : null}
                         </div>
                       )}
                   </div>

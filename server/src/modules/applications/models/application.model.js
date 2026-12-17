@@ -24,6 +24,9 @@ const s = new mongoose.Schema({
     // Proof of completed work (APPROVED -> SUBMITTED) and the employer's verdict on it (SUBMITTED -> COMPLETED, or back to APPROVED with changes requested).
     submission: { type: submissionSchema, default: undefined },
     reviewNote: { type: String, default: '' },
+    // Work can be paid in rounds: after a round is paid the employer may start the next one. Earlier rounds are kept here as a record.
+    round: { type: Number, default: 1, min: 1 },
+    pastRounds: { type: [new mongoose.Schema({ round: Number, submission: { type: submissionSchema, default: undefined }, reviewNote: { type: String, default: '' }, amount: { type: Number, default: 0 }, referenceNumber: { type: String, default: '' }, paidAt: { type: Date, default: null } }, { _id: false })], default: [] },
     applicationDate: { type: Date, default: Date.now },
     updatedAt: { type: Date, default: null }
 })
