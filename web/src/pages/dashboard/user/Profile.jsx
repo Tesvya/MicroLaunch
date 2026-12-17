@@ -56,7 +56,6 @@ const Profile = () => {
     const needsProof = data.userGroup === 'PWD' && (!pwdVerification || pwdVerification.status === 'REJECTED')
     if (needsProof && proofFiles.length === 0) { toast.error('Attach your PWD ID first'); return }
     if (needsProof && documentType !== 'PWD_ID') { toast.error('To choose PWD, upload a PWD ID'); return }
-    if (sendingProof && documentType === 'PWD_ID' && disabilityTypes.length === 0) { toast.error('Choose your type of disability'); return }
     setIsSaving(true)
     try {
       let verified = false

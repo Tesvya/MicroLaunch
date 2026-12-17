@@ -25,6 +25,8 @@ const BANNER = {
   REJECTED: { tone: 'border-danger-600/30 bg-danger-100/50', text: 'Your ID was not approved. Upload a new one below.' }
 }
 
+const TYPE_SOURCE = { ID_SCAN: 'Read from your ID.', USER: 'Chosen by you.', ADMIN: 'Set by an administrator.' }
+
 /** ID verification on My Profile. Photos are read automatically (OCR); anything unclear goes to an administrator. */
 export const PwdProof = ({ verification, files, onFiles, documentType, onDocumentType, disabilityTypes = [], onDisabilityTypes = () => {}, onTypesSaved = () => {} }) => {
   const [editing, setEditing] = useState(false)
@@ -65,7 +67,11 @@ export const PwdProof = ({ verification, files, onFiles, documentType, onDocumen
               </div>
             </div>
           ) : (
-            <p className="mt-1 text-ink-muted">{(verification.disabilityTypes || []).map(disabilityLabel).join(', ') || 'Not set'} <button type="button" className="ml-2 underline" onClick={() => { setDraft(verification.disabilityTypes || []); setEditing(true) }}>Change</button></p>
+            <>
+              <p className="mt-1 text-ink-muted">{(verification.disabilityTypes || []).map(disabilityLabel).join(', ') || 'Not set'} <button type="button" className="ml-2 underline" onClick={() => { setDraft(verification.disabilityTypes || []); setEditing(true) }}>{(verification.disabilityTypes || []).length ? 'Change' : 'Choose'}</button></p>
+              {(verification.disabilityTypes || []).length && TYPE_SOURCE[verification.typeSource] ? <p className="mt-0.5 text-xs text-ink-muted">{TYPE_SOURCE[verification.typeSource]}</p> : null}
+              {!(verification.disabilityTypes || []).length ? <p className="mt-1 text-xs text-amber-500">{verification.ocr?.physicalDetected ? 'Your ID says physical or orthopedic. Please choose whether it affects your legs, your arms or both, so unsuitable work can be left out of your matches.' : 'We could not read a disability type from your ID. Choose yours so unsuitable work can be left out of your matches.'}</p> : null}
+            </>
           )}
           <p className="mt-2 text-xs text-ink-muted">Once your PWD ID is verified, work that needs something your disability rules out (for example driving with a visual impairment) is left out of your matches. You can still show every listing and apply to anything. Employers you apply to can see this type.</p>
         </div>
@@ -78,8 +84,8 @@ export const PwdProof = ({ verification, files, onFiles, documentType, onDocumen
           <p className="text-xs text-ink-muted">Upload a clear photo (PNG or JPG) where your name is readable. The system reads it and approves it automatically if the ID type and your account name match. Only you and the admins can see it. It is sent when you save your profile.</p>
           {documentType === 'PWD_ID' ? (
             <div className="space-y-1.5">
-              <CheckGroup legend="Type of disability on your PWD ID (choose all that apply)" options={DISABILITY_TYPES} value={disabilityTypes} onChange={onDisabilityTypes} />
-              <p className="text-xs text-ink-muted">Used only to leave out work you cannot do, such as driving jobs for a visual impairment. Types such as intellectual or psychosocial never hide any job. Admins and the employers you apply to can see it.</p>
+              <CheckGroup legend="Type of disability (optional: if your PWD ID shows it, we read it for you)" options={DISABILITY_TYPES} value={disabilityTypes} onChange={onDisabilityTypes} />
+              <p className="text-xs text-ink-muted">Leave this empty and we will read the type from your ID when it is printed there. What you tick here always wins. Used only to leave out work you cannot do, such as driving jobs for a visual impairment. Types such as intellectual or psychosocial never hide any job. Admins and the employers you apply to can see it.</p>
             </div>
           ) : null}
           <input ref={input} type="file" multiple accept={acceptFor('ID')} onChange={onPick} className="hidden" />

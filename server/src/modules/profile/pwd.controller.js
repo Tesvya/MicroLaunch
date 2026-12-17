@@ -16,8 +16,7 @@ export const submitPwdProof = async (req, res) => {
     let newIds = []
     try {
         const documentType = DOCUMENT_TYPES.includes(req.body.documentType) ? req.body.documentType : 'OTHER'
-        const disabilityTypes = documentType === 'PWD_ID' ? parseTypes(req.body.disabilityTypes) : []
-        if (documentType === 'PWD_ID' && !disabilityTypes.length) return res.status(400).json({ message: 'Choose your type of disability so work that cannot suit you can be left out of your matches. Employers you apply to will see it.' })
+        const declared = documentType === 'PWD_ID' ? parseTypes(req.body.disabilityTypes) : [] // optional: the ID scan fills it in when the person does not
         if (!req.files?.length) return res.status(400).json({ message: 'Attach a photo or scan of your ID or supporting document.' })
         const checked = []
         for (const f of req.files) {
@@ -30,20 +29,23 @@ export const submitPwdProof = async (req, res) => {
 
         // Automatic check first: a clear match is approved on the spot, everything else waits for an administrator
         const ocr = await verifyDocuments({ files: checked.map((c) => ({ mimeType: c.mimeType, data: c.data })), documentType, fullName: req.user.name })
+        // The person's own choice always wins. Otherwise use what the scan read from the ID.
+        const disabilityTypes = declared.length ? declared : (documentType === 'PWD_ID' ? parseTypes(ocr.detectedTypes) : [])
+        const typeSource = declared.length ? 'USER' : disabilityTypes.length ? 'ID_SCAN' : ''
         const docs = await PwdFile.insertMany(checked)
         newIds = docs.map((d) => d._id)
         const auto = Boolean(ocr.autoApprove)
         // Only a missing or REJECTED record matches. Any other record trips the unique index (11000), even in a race.
         const verification = await PwdVerification.findOneAndUpdate(
             { userId, status: 'REJECTED' },
-            { $set: { status: auto ? 'APPROVED' : 'PENDING', documentType, disabilityTypes, autoVerified: auto, ocr, files: docs.map((d) => ({ fileId: d._id, originalName: d.originalName, mimeType: d.mimeType, size: d.size })), rejectionReason: '', submittedAt: new Date(), decidedAt: auto ? new Date() : null, decidedBy: null } },
+            { $set: { status: auto ? 'APPROVED' : 'PENDING', documentType, disabilityTypes, typeSource, autoVerified: auto, ocr, files: docs.map((d) => ({ fileId: d._id, originalName: d.originalName, mimeType: d.mimeType, size: d.size })), rejectionReason: '', submittedAt: new Date(), decidedAt: auto ? new Date() : null, decidedBy: null } },
             { new: true, upsert: true }
         )
         const keep = newIds
         newIds = [] // now referenced by the record, so never clean these up below
         await PwdFile.deleteMany({ userId, _id: { $nin: keep } }) // drop the previously rejected proof
         await createNotification({ userId, notificationType: 'SYSTEM', ...(auto
-            ? { title: 'ID verified', message: 'Your ID was checked automatically and approved. You can now apply to side-hustles.' }
+            ? { title: 'ID verified', message: `Your ID was checked automatically and approved. You can now apply to side-hustles.${typeSource === 'ID_SCAN' ? ' We read your type of disability from the ID. You can change it on your profile.' : documentType === 'PWD_ID' && !disabilityTypes.length ? ' Please choose your type of disability on your profile so unsuitable work can be left out of your matches.' : ''}` }
             : { title: 'ID submitted for review', message: `Your ID could not be confirmed automatically, so an administrator will check it. ${ocr.note || ''}`.trim() }) })
         if (!auto) await notifyAdmins({ title: 'ID needs review', message: `${req.user.name} submitted an ID that could not be confirmed automatically.`, link: '/admin/id-verification' })
         if (auto) await logActivity({ adminId: userId, activity: `ID of ${req.user.name} verified automatically (${documentType}, confidence ${ocr.confidence})`, module: 'VERIFICATION' })
@@ -86,7 +88,7 @@ export const decidePwdVerification = async (req, res) => {
         const v = await PwdVerification.findOneAndUpdate(
             // An admin decides pending IDs, and may also revoke an approval (for example one the automatic check let through by mistake)
             { _id: req.params.id, $or: [{ status: 'PENDING' }, ...(decision === 'REJECTED' ? [{ status: 'APPROVED' }] : [])] },
-            { $set: { ...(fixedTypes && decision === 'APPROVED' ? { disabilityTypes: fixedTypes } : {}), status: decision, autoVerified: false, rejectionReason: decision === 'REJECTED' ? reason : '', decidedAt: new Date(), decidedBy: req.user._id } },
+            { $set: { ...(fixedTypes && decision === 'APPROVED' ? { disabilityTypes: fixedTypes, typeSource: 'ADMIN' } : {}), status: decision, autoVerified: false, rejectionReason: decision === 'REJECTED' ? reason : '', decidedAt: new Date(), decidedBy: req.user._id } },
             { new: true }
         ).populate('userId', 'name email')
         if (!v) return res.status(409).json({ message: 'This verification was not found or has already been decided' })
@@ -107,7 +109,7 @@ export const updateMyDisabilityTypes = async (req, res) => {
     try {
         const types = parseTypes(req.body.disabilityTypes)
         if (!types.length) return res.status(400).json({ message: 'Choose at least one type.' })
-        const v = await PwdVerification.findOneAndUpdate({ userId: req.user._id, status: { $in: ['PENDING', 'APPROVED'] }, documentType: 'PWD_ID' }, { $set: { disabilityTypes: types } }, { new: true })
+        const v = await PwdVerification.findOneAndUpdate({ userId: req.user._id, status: { $in: ['PENDING', 'APPROVED'] }, documentType: 'PWD_ID' }, { $set: { disabilityTypes: types, typeSource: 'USER' } }, { new: true })
         if (!v) return res.status(404).json({ message: 'Submit your PWD ID first.' })
         await logActivity({ adminId: req.user._id, activity: `${req.user.name} updated the disability types on their PWD ID`, module: 'VERIFICATION' })
         return res.status(200).json({ message: 'Saved', properties: { pwdVerification: v } })

@@ -66,6 +66,25 @@ export const nameFound = (text, fullName) => {
     return hit.length >= Math.min(2, tokens.length) // first AND last name when the account has both
 }
 
+// The disability categories printed on Philippine PWD forms and IDs, mapped to the types this system uses (shared/accessibility.js).
+// Only full phrases or very specific words count, so ordinary ID wording such as "Persons with Disability" never matches by itself.
+const CATEGORY_PATTERNS = [
+    ['VISUAL', /visual disabilit|visual impairment|visually impaired|\bblind(ness)?\b|\blow vision\b/],
+    ['HEARING', /\bdeaf\b|hard of hearing|hearing disabilit|hearing impairment|hearing loss/],
+    ['SPEECH', /speech and language|speech disabilit|speech impairment/],
+    ['INTELLECTUAL', /\bintellectual\b/],
+    ['LEARNING', /learning disabilit/],
+    ['PSYCHOSOCIAL', /psycho ?social|mental disabilit/],
+    ['CHRONIC_ILLNESS', /\bcancer\b|rare disease|chronic illness/]
+]
+// "Physical" or "orthopedic" does not say whether legs or arms are affected, which is what the matching needs, so the person is asked.
+const PHYSICAL_PATTERN = /orthop[a-z]*dic|physical disabilit|physical impairment|locomotor/
+/** Reads the disability category (or categories) printed on a PWD ID. Pure function. */
+export const detectDisabilityTypes = (text) => {
+    const norm = normalize(text)
+    return { types: CATEGORY_PATTERNS.filter(([, re]) => re.test(norm)).map(([type]) => type), physical: PHYSICAL_PATTERN.test(norm) }
+}
+
 /** Decides what the OCR text means for the chosen document type. Pure function, easy to test. */
 export const assess = ({ text, documentType, fullName }) => {
     const norm = normalize(text)
@@ -75,7 +94,8 @@ export const assess = ({ text, documentType, fullName }) => {
     const nameMatched = nameFound(text, fullName)
     const supportCount = terms ? terms.support.filter((w) => norm.includes(w)).length : 0
     const confidence = Math.round(((typeMatched ? 0.45 : 0) + (nameMatched ? 0.4 : 0) + Math.min(supportCount, 3) * 0.05) * 100) / 100
-    return { typeMatched, nameMatched, matchedTerms: [...new Set(matchedTerms)], confidence, autoApprove: typeMatched && nameMatched && norm.length > 20 }
+    const found = documentType === 'PWD_ID' ? detectDisabilityTypes(text) : { types: [], physical: false }
+    return { typeMatched, nameMatched, matchedTerms: [...new Set(matchedTerms)], confidence, autoApprove: typeMatched && nameMatched && norm.length > 20, detectedTypes: found.types, physicalDetected: found.physical }
 }
 
 /**
@@ -88,11 +108,14 @@ export const verifyDocuments = async ({ files, documentType, fullName }) => {
     if (!images.length) return { ran: false, autoApprove: false, note: 'Only readable photos (PNG/JPG) can be checked automatically. An administrator will check this file.' }
     try {
         let best = null
+        const seen = new Set(); let physical = false // the category may be on either side of the card, so combine every photo
         for (const f of images) {
             const text = await readText(f.data)
             const a = { ...assess({ text, documentType, fullName }), textSample: normalize(text).slice(0, 240) }
+            a.detectedTypes.forEach((t) => seen.add(t)); physical = physical || a.physicalDetected
             if (!best || a.confidence > best.confidence) best = a
         }
+        best = { ...best, detectedTypes: [...seen], physicalDetected: physical }
         return { ran: true, ...best, note: best.autoApprove ? 'The ID type and the account holder\'s name were both found on the document.' : `${best.typeMatched ? '' : 'The document does not look like the selected ID type. '}${best.nameMatched ? '' : 'The account name was not found on the document. '}An administrator will check it.`.trim() }
     } catch (error) {
         console.error('[OCR]', error.message)
