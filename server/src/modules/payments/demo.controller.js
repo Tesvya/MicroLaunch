@@ -8,7 +8,7 @@ import User from '../auth/models/user.model.js'
 import { createNotification } from '../notifications/notifications.controller.js'
 import { logActivity } from '../activitylogs/activitylogs.controller.js'
 import { publicClientUrl } from '../../shared/utils/urls.js'
-import { markSuccess, peso } from './payments.controller.js'
+import { markSuccess, peso, refreshFromProvider } from './payments.controller.js'
 import PaymentQr from './models/payment-qr.model.js'
 import { QR_METHOD, QR_LABEL } from './qr.controller.js'
 import { roundFilter } from './rounds.js'
@@ -135,6 +135,13 @@ export const cancelDemoPayment = async (req, res) => {
     try {
         const isWorker = req.user.roleId?.name === 'USER'
         const t = await Transaction.findOne(isWorker ? { _id: req.params.id, userId: req.user._id, requestedBy: 'WORKER' } : { _id: req.params.id, employerId: req.user._id })
+        if (t && !isWorker && t.provider === 'PAYPAL') { // an employer who started a PayPal checkout and wants to start over
+            if (t.status !== 'PENDING') return res.status(409).json({ message: t.status === 'SUCCESS' ? 'This payment is already paid and cannot be cancelled.' : 'This payment is already closed.' })
+            try { await refreshFromProvider(t) } catch (e) { console.error('[Cancel PayPal]', e.message) } // never close an order PayPal already took money for
+            const closedPaypal = await release(t, 'FAILED')
+            if (!closedPaypal) return res.status(409).json({ message: 'This payment was just completed.' })
+            return res.status(200).json({ message: 'Payment cancelled. You can start a new one.', properties: { transaction: closedPaypal } })
+        }
         if (!t || !['DEMO_QR', 'WORKER_QR'].includes(t.provider)) return res.status(404).json({ message: 'Payment not found' })
         if (t.status !== 'PENDING') return res.status(409).json({ message: t.status === 'SUCCESS' ? 'This payment is already paid and cannot be cancelled.' : 'This payment is already closed.' })
         const closed = await release(t, 'FAILED')

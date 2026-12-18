@@ -1,6 +1,6 @@
 import express from 'express'
 import { payWorker } from './payouts.controller.js'
-import { capturePaypal,paymongoWebhook,listMyTransactions,listEmployerTransactions,listAllTransactions,verifyPayment } from './payments.controller.js'
+import { capturePaypal,cancelPaypal,paymongoWebhook,listMyTransactions,listEmployerTransactions,listAllTransactions,verifyPayment } from './payments.controller.js'
 import { getDemoPayment, confirmDemoPayment, declineDemoPayment, cancelDemoPayment, requestWorkerPayment } from './demo.controller.js'
 import { getMyQr, saveMyQr, deleteMyQr, getMyQrImage, getPaymentQrImage, confirmQrPayment } from './qr.controller.js'
 import { getMyPayoutAccount, saveMyPayoutAccount, deleteMyPayoutAccount, listMyPayouts, listAllPayouts, retryPayout, refreshOnePayout } from './payoutAccount.controller.js'
@@ -39,5 +39,6 @@ r.post('/:id/confirm',guard(['EMPLOYER']),requireVerifiedEmployer,confirmQrPayme
 r.post('/:id/cancel',guard(['EMPLOYER','USER']),cancelDemoPayment)
 r.post('/:id/verify',guard(['USER','EMPLOYER','ADMIN']),verifyPayment)
 r.get('/paypal/capture',capturePaypal)
+r.get('/paypal/cancel',cancelPaypal)
 r.post('/paymongo/webhook',express.raw({type:'application/json'}),paymongoWebhook)
 export default r

@@ -310,6 +310,19 @@ for (const type of ['USERS', 'APPLICATIONS', 'RECOMMENDATIONS', 'FINANCIAL', 'FE
 }
 r = await admin.req('GET', '/reports')
 check('list reports', r.data?.properties?.reports?.length >= 6)
+{
+  const rep = (await admin.req('POST', '/reports/generate', { reportType: 'FINANCIAL', reportPeriod: 'ALL_TIME' })).data?.properties?.report
+  const pdfRes = await fetch(`${BASE}/reports/${rep?._id}/pdf`, { headers: { Cookie: admin.cookie } })
+  const bytes = Buffer.from(await pdfRes.arrayBuffer())
+  check('report downloads as a PDF file', pdfRes.status === 200 && /application\/pdf/.test(pdfRes.headers.get('content-type') || '') && /attachment; filename=".+\.pdf"/.test(pdfRes.headers.get('content-disposition') || '') && bytes.subarray(0, 5).toString() === '%PDF-', `${pdfRes.status} ${pdfRes.headers.get('content-type')}`)
+  check('the PDF is not empty and ends properly', bytes.length > 1000 && bytes.subarray(-6).toString().includes('%%EOF'), `${bytes.length} bytes`)
+  const userPdf = await fetch(`${BASE}/reports/${rep?._id}/pdf`, { headers: { Cookie: user.cookie } })
+  check('a job seeker cannot download a report PDF', userPdf.status === 403, userPdf.status)
+  const none = await fetch(`${BASE}/reports/000000000000000000000000/pdf`, { headers: { Cookie: admin.cookie } })
+  check('an unknown report returns 404', none.status === 404, none.status)
+  const anonPdf = await fetch(`${BASE}/reports/${rep?._id}/pdf`)
+  check('a visitor who is not logged in cannot download a report PDF', anonPdf.status === 401, anonPdf.status)
+}
 r = await admin.req('GET', '/activity-logs')
 const logs = r.data?.properties?.logs || []
 check('activity logs recorded admin actions', logs.length >= 4, `count=${logs.length}`)

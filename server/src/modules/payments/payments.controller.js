@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import IncomeEntry from '../income/models/income-entry.model.js'
 import Transaction from '../transactions/models/transaction.model.js'
+import PaymentLock from '../transactions/models/payment-lock.model.js'
 import Application from '../applications/models/application.model.js'
 import SideHustle from '../sidehustles/models/side-hustle.model.js'
 import { createNotification } from '../notifications/notifications.controller.js'
@@ -37,7 +38,7 @@ export const markSuccess = async (t, rawResponse) => {
 export const forUser = (t) => { const o = t.toObject(); delete o.checkoutUrl; delete o.simulatedGatewayResponse; return o }
 
 /** Asks the payment provider (the source of truth) for the current state of a pending transaction and updates it. */
-const refreshFromProvider = async (t) => {
+export const refreshFromProvider = async (t) => {
     if (t.status !== 'PENDING' || !t.gatewayReferenceId) return t
     let result = null
     if (t.provider === 'PAYMONGO') result = await retrievePaymongoLink(t.gatewayReferenceId)
@@ -47,6 +48,20 @@ const refreshFromProvider = async (t) => {
     }
     if (result?.status === 'SUCCESS') await markSuccess(t, result.rawResponse)
     return t
+}
+
+// PayPal sends the buyer here when they press "Return to merchant" / cancel. The unpaid order is closed so the employer can start a
+// fresh payment (for example with a different PayPal account) instead of being sent back to the same checkout.
+export const cancelPaypal = async (req, res) => {
+    const site = publicClientUrl()
+    try {
+        const t = req.query.token ? await Transaction.findOne({ gatewayReferenceId: String(req.query.token), provider: 'PAYPAL', status: 'PENDING' }) : null
+        if (t) {
+            const claimed = await Transaction.findOneAndUpdate({ _id: t._id, status: 'PENDING' }, { $set: { status: 'FAILED', completedAt: new Date() } }, { new: true })
+            if (claimed && t.applicationId) await PaymentLock.deleteOne({ applicationId: t.applicationId }).catch(() => {})
+        }
+    } catch (error) { console.error('[PayPal cancel]', error.message) }
+    return res.redirect(`${site}/employer/payments?paypal=cancel`)
 }
 
 // PayPal sends the buyer's browser here after they approve. We capture the money, then send them back to the site.

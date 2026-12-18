@@ -22,7 +22,7 @@ const EmployerPayments = () => {
   // PayPal sends the employer back here after checkout
   useEffect(() => {
     const result = params.get('paypal'); if (!result) return
-    toast[result === 'success' ? 'success' : 'error'](result === 'success' ? 'Returned from PayPal. The payment status is shown below.' : 'PayPal checkout was not completed')
+    toast[result === 'success' ? 'success' : 'info'](result === 'success' ? 'Returned from PayPal. The payment status is shown below.' : 'PayPal checkout was cancelled. You can start the payment again from Applicants & Work.')
     setParams({}, { replace: true })
   }, [])
   const check = async (id) => {
@@ -34,6 +34,11 @@ const EmployerPayments = () => {
     setBusyId(id)
     try { await cancelPayment(id); toast.success('Request declined. The worker was told.'); await load() }
     catch (e) { toast.error(e?.response?.data?.message || 'Could not decline') } finally { setBusyId(null) }
+  }
+  const cancelPay = async (id) => {
+    setBusyId(id)
+    try { const r = await cancelPayment(id); toast.success(r.data?.message || 'Payment cancelled'); await load() }
+    catch (e) { toast.error(e?.response?.data?.message || 'Could not cancel the payment'); await load() } finally { setBusyId(null) }
   }
   const total = rows.filter((t) => t.status === 'SUCCESS').reduce((s, t) => s + t.amount, 0)
   return (
@@ -50,11 +55,13 @@ const EmployerPayments = () => {
                 <div className="flex flex-wrap items-center gap-2"><p className="font-semibold tabular-nums text-ink-900">{peso(t.amount)}</p><Badge tone={st.tone}>{st.label}</Badge><Badge tone="neutral">{t.provider === 'WORKER_QR' ? `${t.method.replace('QR_', '')} QR` : t.provider === 'DEMO_QR' ? `${t.method.replace('QR_', '')} (QR demo)` : t.method.replace('MOCK_', 'Simulated ')}</Badge></div>
                 <p className="mt-1 text-sm text-ink-900">{t.userId?.name || 'Deleted user'} &middot; {t.applicationId?.sideHustleId?.title || 'Side-hustle'}</p>
                 <p className="mt-1 text-xs text-ink-muted">{t.referenceNumber} &middot; {new Date(t.createdAt).toLocaleString()}{t.completedAt ? ` · confirmed ${new Date(t.completedAt).toLocaleString()}` : ''}</p>
+                {t.status === 'PENDING' && t.provider === 'PAYPAL' ? <p className="mt-1 text-xs text-ink-muted">PayPal keeps you logged in on this browser. To pay with a different PayPal account, cancel this payment, then start it again in a private window.</p> : null}
               </div>
               {t.status === 'PENDING' && t.provider !== 'DEMO_QR' && t.provider !== 'WORKER_QR' ? (
                 <div className="flex gap-2">
                   {t.checkoutUrl ? <a href={t.checkoutUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-3 py-1.5 text-sm font-medium text-ink-900 hover:bg-amber-400"><LuExternalLink className="h-3.5 w-3.5" /> Pay now</a> : null}
                   <Button size="sm" variant="ghost" className="border border-ink-faint/30" isLoading={busyId === t._id} onClick={() => check(t._id)}><LuRefreshCw className="h-3.5 w-3.5" /> Check status</Button>
+                  {t.provider === 'PAYPAL' ? <Button size="sm" variant="ghost" className="border border-danger-600/30 text-danger-600" disabled={busyId === t._id} onClick={() => cancelPay(t._id)}>Cancel payment</Button> : null}
                 </div>
               ) : null}
             </div>

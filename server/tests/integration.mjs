@@ -243,7 +243,7 @@ try {
   section('IT-06 Access control across modules')
   {
     const u = await newUser('access'); const X = '000000000000000000000000'
-    const adminRoutes = [['GET', '/admin/overview'], ['GET', '/admin/users'], ['PATCH', `/admin/users/${X}/status`], ['GET', '/applications/admin/all'], ['PATCH', `/applications/${X}/status`], ['GET', '/payments/admin/all'], ['GET', '/employers/admin/all'], ['PATCH', `/employers/${X}/decision`], ['GET', '/profile/pwd-verification/admin/all'], ['PATCH', `/profile/pwd-verification/${X}/decision`], ['GET', '/reports'], ['POST', '/reports/generate'], ['GET', '/activity-logs'], ['POST', '/side-hustles'], ['PUT', `/side-hustles/${X}`], ['DELETE', `/side-hustles/${X}`]]
+    const adminRoutes = [['GET', '/admin/overview'], ['GET', '/admin/users'], ['PATCH', `/admin/users/${X}/status`], ['GET', '/applications/admin/all'], ['PATCH', `/applications/${X}/status`], ['GET', '/payments/admin/all'], ['GET', '/employers/admin/all'], ['PATCH', `/employers/${X}/decision`], ['GET', '/profile/pwd-verification/admin/all'], ['PATCH', `/profile/pwd-verification/${X}/decision`], ['GET', '/reports'], ['GET', `/reports/${X}/pdf`], ['POST', '/reports/generate'], ['GET', '/activity-logs'], ['POST', '/side-hustles'], ['PUT', `/side-hustles/${X}`], ['DELETE', `/side-hustles/${X}`]]
     const body = (m) => (m === 'GET' ? undefined : {})
     const asUser = await Promise.all(adminRoutes.map(([m, p]) => u.req(m, p, body(m)))), asAnon = await Promise.all(adminRoutes.map(([m, p]) => client().req(m, p, body(m))))
     check('06.1', `all ${adminRoutes.length} admin endpoints refuse a normal user (403)`, asUser.every((x) => x.status === 403), adminRoutes.filter((_, i) => asUser[i].status !== 403).join(' | '))

@@ -123,7 +123,7 @@ try {
   r = await initiate('PAYPAL', 1200); const p1 = r.data.properties.transaction
   check('PayPal payment creates a PENDING order + approval URL', r.status === 201 && p1.provider === 'PAYPAL' && p1.status === 'PENDING' && r.data.properties.checkoutUrl?.startsWith('https://pp.test/approve/'))
   check('PayPal return_url points at OUR capture endpoint (the bug I fixed)', state.orders[p1.gatewayReferenceId].ctx.return_url === `http://localhost:${APP}/api/v1/payments/paypal/capture`, state.orders[p1.gatewayReferenceId].ctx.return_url)
-  check('PayPal cancel_url points at the site cancel page', state.orders[p1.gatewayReferenceId].ctx.cancel_url === 'http://localhost:5173/employer/payments?paypal=cancel')
+  check('PayPal cancel_url points at OUR cancel endpoint (it closes the unpaid order, then goes to the site)', /\/api\/v1\/payments\/paypal\/cancel$/.test(state.orders[p1.gatewayReferenceId].ctx.cancel_url) && state.orders[p1.gatewayReferenceId].ctx.landing_page === 'LOGIN')
   state.orders[p1.gatewayReferenceId].status = 'APPROVED'
   r = await req('GET', `/payments/paypal/capture?token=${p1.gatewayReferenceId}&PayerID=X`)
   check('capture endpoint redirects the buyer back to the success page', r.status === 302 && r.headers.get('location') === `http://localhost:5173/employer/payments?paypal=success&ref=${p1.referenceNumber}`, r.headers.get('location'))
@@ -189,6 +189,25 @@ try {
   r = await as(adminCookie, 'POST', `/payments/payouts/${pays[0]._id}/retry`); check('a payout that is already on its way cannot be retried (409)', r.status === 409, r.status)
   r = await as(adminCookie, 'GET', '/payments/payouts/admin/all')
   check('the administrator\'s list shows all payouts with totals', r.data.properties.payouts.length >= 3 && r.data.properties.totals.sent > 0, JSON.stringify(r.data.properties.totals))
+
+  // "Return to merchant" at PayPal closes the unpaid order so the employer can start over (e.g. with a different PayPal account)
+  r = await initiate('PAYPAL', 350); const cx = r.data.properties.transaction, cxJob = r.job
+  r = await req('POST', '/payments/pay', { applicationId: cxJob.app._id, method: 'PAYPAL', amount: 350 })
+  check('while a PayPal checkout is open, a second payment for the same work is refused (409)', r.status === 409, r.status)
+  r = await req('GET', `/payments/paypal/cancel?token=${cx.gatewayReferenceId}`)
+  check('PayPal\'s "return to merchant" sends the employer back to the site', r.status === 302 && /paypal=cancel/.test(r.headers.get('location') || ''), r.status)
+  check('...and the unpaid payment is closed', (await mongoose.connection.collection('transactions').findOne({ referenceNumber: cx.referenceNumber })).status === 'FAILED')
+  r = await req('POST', '/payments/pay', { applicationId: cxJob.app._id, method: 'PAYPAL', amount: 350 })
+  check('the employer can then start a fresh payment with a new PayPal order', r.status === 201 && r.data.properties.transaction.gatewayReferenceId !== cx.gatewayReferenceId, JSON.stringify(r.data))
+  const cx2 = r.data.properties.transaction
+  r = await req('POST', `/payments/${cx2._id}/cancel`)
+  check('the employer can also cancel an open PayPal payment with the Cancel payment button', r.status === 200, JSON.stringify(r.data))
+  r = await req('POST', `/payments/${cx2._id}/cancel`); check('cancelling twice is refused (409)', r.status === 409, r.status)
+  r = await req('GET', `/payments/paypal/cancel?token=${cx.gatewayReferenceId}`); check('replaying the cancel link is harmless', r.status === 302)
+  r = await initiate('PAYPAL', 360); const cx3 = r.data.properties.transaction
+  state.orders[cx3.gatewayReferenceId].status = 'APPROVED'
+  r = await req('POST', `/payments/${cx3._id}/cancel`)
+  check('an order PayPal already approved is captured instead of cancelled (never closed after paying)', r.status === 409 && (await mongoose.connection.collection('transactions').findOne({ referenceNumber: cx3.referenceNumber })).status === 'SUCCESS', JSON.stringify(r.data))
 
   // No payout account: the employer cannot pay through a gateway, and the worker is asked to add one
   const noAcc = await finishedJob(null)
