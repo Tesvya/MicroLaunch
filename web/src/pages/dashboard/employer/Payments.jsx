@@ -54,7 +54,7 @@ const EmployerPayments = () => {
               <div>
                 <div className="flex flex-wrap items-center gap-2"><p className="font-semibold tabular-nums text-ink-900">{peso(t.amount)}</p><Badge tone={st.tone}>{st.label}</Badge><Badge tone="neutral">{t.provider === 'WORKER_QR' ? `${t.method.replace('QR_', '')} QR` : t.provider === 'DEMO_QR' ? `${t.method.replace('QR_', '')} (QR demo)` : t.method.replace('MOCK_', 'Simulated ')}</Badge></div>
                 <p className="mt-1 text-sm text-ink-900">{t.userId?.name || 'Deleted user'} &middot; {t.applicationId?.sideHustleId?.title || 'Side-hustle'}</p>
-                <p className="mt-1 text-xs text-ink-muted">{t.referenceNumber} &middot; {new Date(t.createdAt).toLocaleString()}{t.completedAt ? ` · confirmed ${new Date(t.completedAt).toLocaleString()}` : ''}</p>
+                <p className="mt-1 text-xs text-ink-muted">{t.referenceNumber} &middot; {new Date(t.createdAt).toLocaleString()}{t.completedAt ? ` · ${t.status === 'FAILED' ? 'closed' : 'confirmed'} ${new Date(t.completedAt).toLocaleString()}` : ''}</p>
                 {t.status === 'PENDING' && t.provider === 'PAYPAL' ? <p className="mt-1 text-xs text-ink-muted">PayPal keeps you logged in on this browser. To pay with a different PayPal account, cancel this payment, then start it again in a private window.</p> : null}
               </div>
               {t.status === 'PENDING' && t.provider !== 'DEMO_QR' && t.provider !== 'WORKER_QR' ? (
