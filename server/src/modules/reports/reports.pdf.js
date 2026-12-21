@@ -14,6 +14,17 @@ export const formatValue = (key, v) => (typeof v === 'number' && MONEY.test(key)
 
 export const reportFileName = (r) => `MicroLaunch-${(TYPE_LABEL[r.reportType] || r.reportType).replace(/\s+/g, '-')}-${new Date(r.generatedAt || Date.now()).toISOString().slice(0, 10)}.pdf`
 
+// The MICROLAUNCH mark (same as web/public/favicon.svg), drawn as vectors so no image file has to ship with the server.
+const drawLogo = (doc, x, y, size) => {
+  const k = size / 32
+  doc.save()
+  doc.translate(x, y).scale(k)
+  doc.roundedRect(0, 0, 32, 32, 8).fill('#14213D')
+  doc.roundedRect(0.6, 0.6, 30.8, 30.8, 7.4).lineWidth(1.2).strokeColor('#FCA311').strokeOpacity(0.55).stroke()
+  doc.strokeOpacity(1).lineWidth(2.5).lineCap('round').lineJoin('round').strokeColor('#FCA311').path('M9 21 V11 L16 17 L23 11 V21').stroke()
+  doc.restore()
+}
+
 export const renderReportPdf = (report) => new Promise((resolve, reject) => {
   const doc = new PDFDocument({ size: 'A4', margins: { top: 50, left: 50, right: 50, bottom: 30 }, bufferPages: true, info: { Title: TYPE_LABEL[report.reportType] || report.reportType, Author: 'MICROLAUNCH', Subject: 'Platform report' } })
   const chunks = []
@@ -21,8 +32,9 @@ export const renderReportPdf = (report) => new Promise((resolve, reject) => {
   const W = doc.page.width - 100, left = 50
   // header band
   doc.rect(0, 0, doc.page.width, 78).fill('#111827')
-  doc.fillColor('#f59e0b').font('Helvetica-Bold').fontSize(20).text('MICROLAUNCH', left, 26, { characterSpacing: 1 })
-  doc.fillColor('#d1d5db').font('Helvetica').fontSize(9).text('Platform report', left, 52)
+  drawLogo(doc, left, 19, 40)
+  doc.fillColor('#f59e0b').font('Helvetica-Bold').fontSize(20).text('MICROLAUNCH', left + 52, 26, { characterSpacing: 1 })
+  doc.fillColor('#d1d5db').font('Helvetica').fontSize(9).text('Platform report', left + 52, 52)
   doc.fillColor('#111827').font('Helvetica-Bold').fontSize(18).text(TYPE_LABEL[report.reportType] || report.reportType, left, 104)
   // details
   const range = report.dateFrom && report.dateTo ? `${dateOnly(report.dateFrom)} to ${dateOnly(report.dateTo)}` : PERIOD_LABEL[report.reportPeriod] || report.reportPeriod
